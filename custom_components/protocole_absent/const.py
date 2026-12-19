@@ -114,6 +114,11 @@ PA_DOMAINE = "protocole_alarme"
 PROPRIETAIRE = "akoonet-homeassistant"
 
 
+def lien_config(domaine: str) -> str:
+    """Ajout de l'intégration dans Home Assistant (bouton « Configurer »)."""
+    return f"https://my.home-assistant.io/redirect/config_flow_start/?domain={domaine}"
+
+
 def lien_hacs(depot: str) -> str:
     return (
         "https://my.home-assistant.io/redirect/hacs_repository/"

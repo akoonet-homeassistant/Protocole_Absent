@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import async_get_custom_components
 
-from .const import LS_DOMAINE, PA_DOMAINE, VI_DOMAINE, lien_hacs
+from .const import LS_DOMAINE, PA_DOMAINE, VI_DOMAINE, lien_config, lien_hacs
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -89,6 +89,7 @@ async def async_etat(hass: HomeAssistant) -> dict:
             "entite": ls,
             "options": options(hass, ls),
             "lien_hacs": lien_hacs(LS_DOMAINE),
+            "lien_config": lien_config(LS_DOMAINE),
         },
         "volets_intelligents": {
             "statut": await _statut(hass, VI_DOMAINE, bool(vi)),
@@ -96,11 +97,13 @@ async def async_etat(hass: HomeAssistant) -> dict:
             "options": options(hass, vi),
             "horaires": volets_horaires_ouverture(hass) if vi else [],
             "lien_hacs": lien_hacs(VI_DOMAINE),
+            "lien_config": lien_config(VI_DOMAINE),
         },
         "protocole_alarme": {
             "statut": await _statut(hass, PA_DOMAINE, bool(pa)),
             "alarme": pa,
             "lien_hacs": lien_hacs(PA_DOMAINE),
+            "lien_config": lien_config(PA_DOMAINE),
         },
         "alarmes": sorted(hass.states.async_entity_ids("alarm_control_panel")),
     }

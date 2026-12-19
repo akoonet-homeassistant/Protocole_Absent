@@ -196,7 +196,7 @@ class ProtocoleAbsentPanel extends HTMLElement {
     const journal = (d.journal || []).slice(0, 30);
     return `<div class="grille">
       <section class="carte"><h2>${esc(this.t("partir_titre"))}</h2><div id="depart"></div></section>
-      <div class="pile">
+      <div class="pile">${this._encartLiaisons()}
         ${sejour ? `<section class="carte"><h2>${esc(this.t("dernier_sejour"))}</h2>
           <p class="sous">${esc(this.t("sejour_resume", { d: formatDate(this._hass, sejour.debut, false), f: formatDate(this._hass, sejour.fin, false), j: sejour.jours, n: sejour.coupes }))}
           · ${esc(this.t(`r.${sejour.raison}`))}</p>
@@ -213,6 +213,31 @@ class ProtocoleAbsentPanel extends HTMLElement {
           ${this._admin && journal.length ? `<div><button class="lien danger" data-a="vider">${esc(this.t("vider_journal"))}</button></div>` : ""}
         </section>
       </div></div>`;
+  }
+
+  _boutonLiaison(etat, mini = true) {
+    const classe = mini ? "btn-mini" : "btn contour";
+    if (etat.statut === "absent") return `<a class="${classe}" href="${esc(etat.lien_hacs)}" target="_blank" rel="noreferrer">${esc(this.t(mini ? "installer" : "installer_hacs"))}</a>`;
+    if (etat.statut === "non_configure") return `<a class="${classe}" href="${esc(etat.lien_config)}" target="_blank" rel="noreferrer"><ha-icon icon="mdi:cog-outline"></ha-icon>&nbsp;${esc(this.t("configurer"))}</a>`;
+    return `<span class="pret"><ha-icon icon="mdi:check"></ha-icon>${esc(this.t("pret"))}</span>`;
+  }
+
+  _encartLiaisons() {
+    const d = this._d;
+    if (!this._admin || !d.reglages.encart_liaisons) return "";
+    const e = d.liaisons_etat;
+    const liste = [
+      ["Lights Simulator", "ls_court", "mdi:home-lightbulb", "jaune", e.simulateur],
+      ["Protocole Alarme", "pa_court", "mdi:shield-home", "orange", e.protocole_alarme],
+      ["volets_intelligents", "vi_court", "mdi:window-shutter", "bleu", e.volets_intelligents],
+    ];
+    if (liste.every(([, , , , x]) => x.statut === "pret")) return "";
+    return `<section class="carte"><div class="entete-vue"><h2>${esc(this.t("aller_plus_loin"))}</h2>
+        <button class="icone-btn" data-a="masquer_encart" aria-label="${esc(this.t("masquer"))}" title="${esc(this.t("masquer"))}"><ha-icon icon="mdi:close"></ha-icon></button></div>
+      <p class="sous">${esc(this.t("aller_plus_loin_desc"))}</p>
+      ${liste.map(([nom, desc, icone, couleur, etat]) => `<div class="ligne-el"><span class="ic ${esc(couleur)}"><ha-icon icon="${esc(icone)}"></ha-icon></span>
+        <div class="noms"><span class="nom">${esc(nom)}</span><span class="sous">${esc(this.t(desc))}</span></div>${this._boutonLiaison(etat)}</div>`).join("")}
+    </section>`;
   }
 
   // ---- À couper
@@ -408,7 +433,7 @@ class ProtocoleAbsentPanel extends HTMLElement {
     const e = d.liaisons_etat;
     const ls = e.simulateur, vi = e.volets_intelligents, pa = e.protocole_alarme;
     const alarmeChoisie = r.alarme.entity_id || pa.alarme || "";
-    const installer = (x) => (x.statut === "absent" ? `<a class="btn-mini" href="${esc(x.lien_hacs)}" target="_blank" rel="noreferrer">${esc(this.t("installer_hacs"))}</a>` : "");
+    const installer = (x) => (x.statut === "pret" ? "" : `${x.statut === "non_configure" ? `<p class="sous">${esc(this.t("configurer_desc"))}</p>` : ""}${this._boutonLiaison(x, false)}`);
     const v = d.reglages.volets;
     return `${this._lectureSeule()}<div class="grille">
       <section class="carte"><div class="entete-vue"><h2>${esc(this.t("simulateur"))}</h2>${this._statutLiaison(ls)}</div><p class="sous">${esc(this.t("simulateur_desc"))}</p>
@@ -421,7 +446,7 @@ class ProtocoleAbsentPanel extends HTMLElement {
           <div class="deux">${this._choix("liaisons.alarme.mode", r.alarme.mode, [["armed_away", this._etatAlarme("armed_away")], ["armed_vacation", this._etatAlarme("armed_vacation")], ["armed_home", this._etatAlarme("armed_home")], ["armed_night", this._etatAlarme("armed_night")]], this.t("mode_armement"))}
           <label class="champ">${esc(this.t("attente"))}<input type="number" min="0" max="120" data-r="liaisons.alarme.attente" data-n="1" value="${esc(r.alarme.attente)}" ${this._admin ? "" : "disabled"}></label></div>`
           : `<p class="sous">${esc(this.t("aucune_alarme"))}</p>`}
-        ${pa.statut === "absent" ? installer(pa) : ""}</section>
+        ${pa.statut !== "pret" ? installer(pa) : ""}</section>
       <section class="carte"><div class="entete-vue"><h2>${esc(this.t("volets_intel"))}</h2>${this._statutLiaison(vi)}</div><p class="sous">${esc(this.t("volets_intel_desc"))}</p>
         ${vi.statut === "pret" ? `${this._interrupteur("liaisons.volets_intelligents.actif", r.volets_intelligents.actif, this.t("actif"))}
           ${this._choix("liaisons.volets_intelligents.scenario", r.volets_intelligents.scenario, vi.options.map((o) => [o, o]), this.t("scenario"))}
@@ -504,7 +529,8 @@ class ProtocoleAbsentPanel extends HTMLElement {
       return;
     }
     if (a === "reglage") { await this._envoyer("reglages", { reglages: chemin(b.dataset.r, b.dataset.v === "1") }, this.t("enregistre")); return; }
-    if (a === "vider") { await this._envoyer("vider", {}); }
+    if (a === "vider") { await this._envoyer("vider", {}); return; }
+    if (a === "masquer_encart") { await this._envoyer("reglages", { reglages: { encart_liaisons: false } }); }
   }
 
   _choisirEntite(entityId) {
@@ -646,6 +672,8 @@ const STYLE = `
   .ic.gris { background: #eef0f3; color: #3c4043; } .ic.bleu { background: #e6f0fb; color: #0b4f96; } .ic.jaune { background: #fff6d6; color: #7a5a00; }
   .ic.orange { background: #fff1e0; color: #9a4a06; } .ic.violet { background: #f3e8fb; color: #6b2e9a; }
   .tag { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 8px; background: #eef0f3; color: #3c4043; white-space: nowrap; }
+  .pret { display: inline-flex; align-items: center; gap: 4px; color: #1d6b3a; font-size: 13px; font-weight: 500; white-space: nowrap; } .pret ha-icon { --mdc-icon-size: 16px; }
+  a.btn { text-decoration: none; }
   .tag.orange { background: #fff1e0; color: #8a4204; } .tag.rouge { background: #fde7e9; color: #9b1c1c; } .tag.vert { background: #e3f4ea; color: #1d6b3a; }
   .ligne-j { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--trait); font-size: 14px; }
   .ligne-j ha-icon { color: var(--gris); margin-top: 2px; }

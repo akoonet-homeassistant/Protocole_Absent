@@ -63,7 +63,7 @@ Home Assistant 2024.12 ou plus récent est nécessaire.
 1. Ouvrez le panneau **Protocole Absent** dans la barre latérale.
 2. Touchez **Commencer** : l'onglet **À couper** s'ouvre avec ce que l'analyse propose. Touchez **Tout ajouter**, ou ajoutez et ignorez élément par élément.
 3. Onglet **À relancer** : vérifiez ce qui repart avant votre retour.
-4. Onglet **Liaisons** : choisissez l'alarme à armer, le mode de Lights Simulator et le scénario de volets_intelligents.
+4. Onglet **Liaisons** : choisissez l'alarme à armer, le mode de Lights Simulator et le scénario de volets_intelligents. S'il en manque une, l'encart **Pour aller plus loin** de l'onglet Départ propose de l'**installer** avec HACS / Marketplace ou de la **configurer** (la croix le masque).
 5. Le jour du départ : onglet **Départ** (ou la carte), choisissez la date de retour (ou touchez 3 jours, 1 semaine, 2 semaines) et **Activez le mode absent**. Le bouton demande une confirmation.
 
 ## Le panneau
@@ -75,6 +75,10 @@ Home Assistant 2024.12 ou plus récent est nécessaire.
 | Pendant l'absence | Liaisons | Modifier un élément |
 |:---:|:---:|:---:|
 | ![Absent](docs/screenshots/depart_absent.png) | ![Liaisons](docs/screenshots/liaisons.png) | ![Éditeur](docs/screenshots/editeur.png) |
+
+| Pour aller plus loin |
+|:---:|
+| ![Intégrations liées](docs/screenshots/encart.png) |
 
 - **Départ** : partir maintenant ou programmer le départ, date et heure de retour, reprises calculées, résumé de ce qui va se passer, journal et dernier séjour.
 - **À couper** : propositions à valider, liste classée par catégorie (interrupteur pour désactiver un élément sans le retirer), éléments ignorés.
@@ -214,7 +218,7 @@ Home Assistant 2024.12 or newer is required.
 1. Open the **Protocole Absent** panel in the sidebar.
 2. Tap **Get started**: the **To pause** tab opens with what the analysis suggests. Tap **Add all**, or add and ignore item by item.
 3. **To restart** tab: check what restarts before you come back.
-4. **Links** tab: choose the alarm to arm, the Lights Simulator mode and the volets_intelligents scenario.
+4. **Links** tab: choose the alarm to arm, the Lights Simulator mode and the volets_intelligents scenario. If one is missing, the **Go further** box on the Departure tab offers to **install** it with HACS / Marketplace or to **configure** it (the cross hides it).
 5. On departure day: **Departure** tab (or the card), choose the return date (or tap 3 days, 1 week, 2 weeks) and **Turn on away mode**. The button asks for confirmation.
 
 ## Panel

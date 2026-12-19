@@ -74,6 +74,7 @@ REGLAGES_DEFAUT: dict[str, Any] = {
     "volets": {"garde": True, "respecter_utilisateur": True, "prevenir": True},
     "retour": {"heure": "00:00", "resume": True},
     "notifications": {"cibles": ["persistent_notification"], "retenir": True},
+    "encart_liaisons": True,  # encart « Pour aller plus loin » du premier lancement
 }
 
 SESSION_VIDE: dict[str, Any] = {

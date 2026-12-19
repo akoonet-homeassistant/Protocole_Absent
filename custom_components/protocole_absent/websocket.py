@@ -53,6 +53,7 @@ SCHEMA_REGLAGES = vol.Schema(
         vol.Optional("retour"): vol.Schema(
             {vol.Optional("heure"): vol.All(str, vol.Match(RE_HEURE)), vol.Optional("resume"): bool}
         ),
+        vol.Optional("encart_liaisons"): bool,
         vol.Optional("notifications"): vol.Schema(
             {
                 vol.Optional("cibles"): vol.All(

@@ -95,6 +95,10 @@ export const TEXTES = {
     bandeau_absent: "Vous êtes absent : les changements de la liste s'appliqueront au prochain départ.",
     retire: "Retiré. Vous le retrouverez dans « Ignorés ».", tout_ajouter_court: "Tout ajouter",
     relance_prevue: "Prévu le {d}",
+    aller_plus_loin: "Pour aller plus loin", aller_plus_loin_desc: "Protocole Absent fonctionne seul. Ces intégrations du même auteur le complètent.",
+    ls_court: "Simule une présence pendant l'absence", pa_court: "Actions à l'armement : fenêtres, garage…", vi_court: "Volets en scénario absence",
+    installer: "Installer", configurer: "Configurer", masquer: "Masquer",
+    configurer_desc: "Ajoutez-la dans Home Assistant pour la régler.",
   },
   en: {
     titre: "Protocole Absent", chargement: "Loading…", erreur_affichage: "The panel could not be displayed:",
@@ -183,6 +187,10 @@ export const TEXTES = {
     bandeau_absent: "You are away: changes to the list will apply to the next departure.",
     retire: "Removed. You will find it under “Ignored”.", tout_ajouter_court: "Add all",
     relance_prevue: "Planned on {d}",
+    aller_plus_loin: "Go further", aller_plus_loin_desc: "Protocole Absent works on its own. These integrations by the same author complete it.",
+    ls_court: "Simulates presence while away", pa_court: "Actions on arming: windows, garage…", vi_court: "Shutters in away scenario",
+    installer: "Install", configurer: "Configure", masquer: "Hide",
+    configurer_desc: "Add it in Home Assistant to set it up.",
   },
 };
 
