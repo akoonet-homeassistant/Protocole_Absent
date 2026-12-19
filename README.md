@@ -104,7 +104,7 @@ Tout le monde peut consulter le panneau, partir, prolonger et revenir. La liste 
 
 ## La carte du tableau de bord
 
-La carte est chargée automatiquement : ajoutez une carte **Protocole Absent** à votre tableau de bord (ou `type: custom:protocole-absent-card`). Un toucher ouvre la fenêtre de départ et de retour.
+L'intégration ajoute elle-même la carte aux ressources des tableaux de bord : ajoutez une carte **Protocole Absent** depuis la liste des cartes (ou `type: custom:protocole-absent-card`). Si elle n'apparaît pas tout de suite, rechargez la page (dans l'application mobile : Paramètres de l'application → Débogage → Vider le cache du frontend). Un toucher ouvre la fenêtre de départ et de retour.
 
 ```yaml
 type: custom:protocole-absent-card
@@ -247,7 +247,7 @@ Everyone can view the panel, leave, extend and come back. The list and settings 
 
 ## Dashboard card
 
-The card is loaded automatically: add a **Protocole Absent** card to your dashboard (or `type: custom:protocole-absent-card`). A tap opens the departure and return dialog.
+The integration adds the card to the dashboard resources itself: add a **Protocole Absent** card from the card list (or `type: custom:protocole-absent-card`). If it does not show up right away, reload the page (in the mobile app: App settings → Debugging → Reset frontend cache). A tap opens the departure and return dialog.
 
 ```yaml
 type: custom:protocole-absent-card
