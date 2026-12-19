@@ -40,7 +40,7 @@ class ProtocoleAbsentCard extends HTMLElement {
 
   static getStubConfig() { return {}; }
   static getConfigElement() { return document.createElement("protocole-absent-card-editor"); }
-  setConfig(config) { this._config = config || {}; this._dessiner(); }
+  setConfig(config) { this._config = { ...(config || {}) }; this._dessiner(); }
   getCardSize() { return 2; }
   getGridOptions() { return { columns: 6, rows: 2, min_columns: 3 }; }
 
@@ -128,20 +128,43 @@ class ProtocoleAbsentCard extends HTMLElement {
 }
 
 class ProtocoleAbsentCardEditor extends HTMLElement {
-  setConfig(config) { this._config = config || {}; this._dessiner(); }
-  set hass(hass) { this._hass = hass; this._dessiner(); }
+  constructor() {
+    super();
+    this._config = {};
+  }
+
+  // Home Assistant peut donner hass avant ou après setConfig : on ne dessine qu'avec les deux
+  setConfig(config) {
+    this._config = { ...(config || {}) };
+    this._aConfig = true;
+    this._dessiner();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._dessiner();
+  }
+
   _dessiner() {
-    if (!this._hass || this._fait) return;
-    this._fait = true;
-    const fr = langue(this._hass) === "fr";
-    this.innerHTML = `<label style="display:flex;flex-direction:column;gap:6px;font-size:14px">${fr ? "Titre (facultatif)" : "Title (optional)"}
-      <input style="min-height:40px;border-radius:8px;border:1px solid var(--divider-color);padding:0 10px;font:inherit" value="${esc(this._config.name || "")}"></label>`;
-    this.querySelector("input").addEventListener("change", (e) => {
-      const config = { ...this._config, name: e.target.value || undefined };
-      if (!config.name) delete config.name;
-      this._config = config;
-      this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
-    });
+    if (!this._hass || !this._aConfig) return;
+    if (!this._champ) {
+      const etiquette = document.createElement("label");
+      etiquette.style.cssText = "display:flex;flex-direction:column;gap:6px;font-size:14px";
+      etiquette.append(document.createTextNode(langue(this._hass) === "fr" ? "Titre (facultatif)" : "Title (optional)"));
+      this._champ = document.createElement("input");
+      this._champ.maxLength = 40;
+      this._champ.style.cssText = "min-height:40px;border-radius:8px;border:1px solid var(--divider-color);padding:0 10px;font:inherit;background:var(--card-background-color);color:var(--primary-text-color)";
+      this._champ.placeholder = langue(this._hass) === "fr" ? "Absent" : "Away";
+      this._champ.addEventListener("change", () => {
+        const config = { ...this._config, name: this._champ.value.trim() };
+        if (!config.name) delete config.name;
+        this._config = config;
+        this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+      });
+      etiquette.append(this._champ);
+      this.replaceChildren(etiquette);
+    }
+    if (document.activeElement !== this._champ) this._champ.value = this._config.name || "";
   }
 }
 
