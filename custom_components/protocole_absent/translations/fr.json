@@ -1,0 +1,171 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Protocole Absent",
+        "description": "Met la maison en pause pendant vos congés : lumières, prises, chauffage, eau chaude, automatisations et volets, puis la réveille avant votre retour. La liste de ce qui doit être coupé se prépare ensuite dans le panneau « Protocole Absent »."
+      }
+    },
+    "abort": {
+      "already_configured": "Protocole Absent est déjà configuré.",
+      "single_instance_allowed": "Protocole Absent est déjà configuré."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Protocole Absent",
+        "description": "**[Ouvrir le panneau Protocole Absent](/protocole-absent)**\n\nTout se règle dans ce panneau. Masqué de la barre latérale, il reste accessible par ce lien ou à l'adresse /protocole-absent.",
+        "data": {
+          "barre_laterale": "Afficher Protocole Absent dans la barre latérale"
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "en_conges": {
+        "name": "En congés"
+      }
+    },
+    "button": {
+      "retour_anticipe": {
+        "name": "Je suis rentré"
+      }
+    },
+    "datetime": {
+      "depart": {
+        "name": "Départ"
+      },
+      "retour": {
+        "name": "Retour"
+      }
+    },
+    "sensor": {
+      "statut": {
+        "name": "Statut",
+        "state": {
+          "inactif": "À la maison",
+          "programme": "Départ programmé",
+          "absent": "Absent",
+          "reveil": "Réveil en cours"
+        }
+      },
+      "jours_restants": {
+        "name": "Jours avant le retour"
+      },
+      "prochaine_reprise": {
+        "name": "Prochaine reprise",
+        "state_attributes": {
+          "element": {
+            "name": "Élément"
+          }
+        }
+      },
+      "elements_coupes": {
+        "name": "Éléments coupés",
+        "state_attributes": {
+          "elements_configures": {
+            "name": "Éléments configurés"
+          }
+        }
+      },
+      "messages_retenus": {
+        "name": "Messages retenus"
+      }
+    },
+    "switch": {
+      "mode_absent": {
+        "name": "Mode absent"
+      }
+    }
+  },
+  "exceptions": {
+    "retour_passe": {
+      "message": "Choisissez une date de retour dans le futur."
+    },
+    "retour_trop_loin": {
+      "message": "La date de retour ne peut pas dépasser un an."
+    },
+    "depart_apres_retour": {
+      "message": "Le départ doit avoir lieu avant le retour."
+    },
+    "retour_manquant": {
+      "message": "Choisissez d'abord une date de retour (entité « Retour »)."
+    },
+    "liste_vide": {
+      "message": "Aucun élément à couper : préparez la liste dans le panneau Protocole Absent."
+    },
+    "pas_actif": {
+      "message": "Le mode absent n'est pas actif."
+    },
+    "pas_programme": {
+      "message": "Aucun départ n'est programmé."
+    },
+    "deja_parti": {
+      "message": "Le départ a déjà eu lieu."
+    },
+    "date_invalide": {
+      "message": "Date invalide."
+    },
+    "non_configure": {
+      "message": "Protocole Absent n'est pas configuré."
+    }
+  },
+  "services": {
+    "activer": {
+      "name": "Partir",
+      "description": "Active le mode absent jusqu'à la date de retour (ou le programme si un départ est donné). Déjà actif : met à jour la date de retour.",
+      "fields": {
+        "retour": {
+          "name": "Retour",
+          "description": "Date et heure du retour."
+        },
+        "depart": {
+          "name": "Départ",
+          "description": "Départ programmé (facultatif). Sans départ, tout est coupé tout de suite."
+        }
+      }
+    },
+    "revenir": {
+      "name": "Revenir",
+      "description": "Retour anticipé : tout est remis comme avant, sauf les volets (laissés fermés) et l'alarme (laissée armée)."
+    },
+    "prolonger": {
+      "name": "Changer la date de retour",
+      "description": "Prolonge ou raccourcit l'absence. Les reprises anticipées sont recalculées.",
+      "fields": {
+        "retour": {
+          "name": "Retour",
+          "description": "Nouvelle date et heure du retour."
+        }
+      }
+    },
+    "annuler_depart": {
+      "name": "Annuler le départ programmé",
+      "description": "Annule un départ programmé qui n'a pas encore eu lieu."
+    },
+    "notifier": {
+      "name": "Notifier",
+      "description": "Envoie un message aux destinataires de Protocole Absent. Pendant l'absence, un message non urgent est gardé pour le résumé du retour.",
+      "fields": {
+        "message": {
+          "name": "Message",
+          "description": "Texte du message."
+        },
+        "titre": {
+          "name": "Titre",
+          "description": "Titre (facultatif)."
+        },
+        "urgent": {
+          "name": "Urgent",
+          "description": "Envoyé tout de suite, même pendant l'absence."
+        }
+      }
+    },
+    "analyser": {
+      "name": "Analyser la maison",
+      "description": "Cherche ce qui pourrait être coupé pendant l'absence (propositions à valider dans le panneau)."
+    }
+  }
+}

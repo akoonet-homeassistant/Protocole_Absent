@@ -1,0 +1,36 @@
+activer:
+  fields:
+    retour:
+      required: true
+      example: "2027-01-03 18:00:00"
+      selector:
+        datetime:
+    depart:
+      required: false
+      selector:
+        datetime:
+revenir:
+prolonger:
+  fields:
+    retour:
+      required: true
+      selector:
+        datetime:
+annuler_depart:
+notifier:
+  fields:
+    message:
+      required: true
+      selector:
+        text:
+          multiline: true
+    titre:
+      required: false
+      selector:
+        text:
+    urgent:
+      required: false
+      default: false
+      selector:
+        boolean:
+analyser:

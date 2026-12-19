@@ -1,0 +1,171 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Protocole Absent",
+        "description": "Puts your home on pause while you are away: lights, plugs, heating, hot water, automations and shutters, then wakes it up before you come back. The list of what to pause is prepared in the “Protocole Absent” panel."
+      }
+    },
+    "abort": {
+      "already_configured": "Protocole Absent is already configured.",
+      "single_instance_allowed": "Protocole Absent is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Protocole Absent",
+        "description": "**[Open the Protocole Absent panel](/protocole-absent)**\n\nEverything is set in this panel. Hidden from the sidebar, it is still available through this link or at /protocole-absent.",
+        "data": {
+          "barre_laterale": "Show Protocole Absent in the sidebar"
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "en_conges": {
+        "name": "On vacation"
+      }
+    },
+    "button": {
+      "retour_anticipe": {
+        "name": "I'm home"
+      }
+    },
+    "datetime": {
+      "depart": {
+        "name": "Departure"
+      },
+      "retour": {
+        "name": "Return"
+      }
+    },
+    "sensor": {
+      "statut": {
+        "name": "Status",
+        "state": {
+          "inactif": "At home",
+          "programme": "Departure scheduled",
+          "absent": "Away",
+          "reveil": "Waking up"
+        }
+      },
+      "jours_restants": {
+        "name": "Days until return"
+      },
+      "prochaine_reprise": {
+        "name": "Next restart",
+        "state_attributes": {
+          "element": {
+            "name": "Item"
+          }
+        }
+      },
+      "elements_coupes": {
+        "name": "Paused items",
+        "state_attributes": {
+          "elements_configures": {
+            "name": "Configured items"
+          }
+        }
+      },
+      "messages_retenus": {
+        "name": "Held messages"
+      }
+    },
+    "switch": {
+      "mode_absent": {
+        "name": "Away mode"
+      }
+    }
+  },
+  "exceptions": {
+    "retour_passe": {
+      "message": "Choose a return date in the future."
+    },
+    "retour_trop_loin": {
+      "message": "The return date cannot be more than a year away."
+    },
+    "depart_apres_retour": {
+      "message": "The departure must be before the return."
+    },
+    "retour_manquant": {
+      "message": "Choose a return date first (“Return” entity)."
+    },
+    "liste_vide": {
+      "message": "Nothing to pause: prepare the list in the Protocole Absent panel."
+    },
+    "pas_actif": {
+      "message": "Away mode is not active."
+    },
+    "pas_programme": {
+      "message": "No departure is scheduled."
+    },
+    "deja_parti": {
+      "message": "The departure has already happened."
+    },
+    "date_invalide": {
+      "message": "Invalid date."
+    },
+    "non_configure": {
+      "message": "Protocole Absent is not configured."
+    }
+  },
+  "services": {
+    "activer": {
+      "name": "Leave",
+      "description": "Turns away mode on until the return date (or schedules it if a departure is given). Already on: updates the return date.",
+      "fields": {
+        "retour": {
+          "name": "Return",
+          "description": "Return date and time."
+        },
+        "depart": {
+          "name": "Departure",
+          "description": "Scheduled departure (optional). Without it, everything is paused right away."
+        }
+      }
+    },
+    "revenir": {
+      "name": "Come back",
+      "description": "Early return: everything is restored, except shutters (left closed) and the alarm (left armed)."
+    },
+    "prolonger": {
+      "name": "Change return date",
+      "description": "Extends or shortens the absence. Early restarts are recalculated.",
+      "fields": {
+        "retour": {
+          "name": "Return",
+          "description": "New return date and time."
+        }
+      }
+    },
+    "annuler_depart": {
+      "name": "Cancel scheduled departure",
+      "description": "Cancels a scheduled departure that has not happened yet."
+    },
+    "notifier": {
+      "name": "Notify",
+      "description": "Sends a message to the Protocole Absent recipients. While away, a non-urgent message is held for the return summary.",
+      "fields": {
+        "message": {
+          "name": "Message",
+          "description": "Message text."
+        },
+        "titre": {
+          "name": "Title",
+          "description": "Title (optional)."
+        },
+        "urgent": {
+          "name": "Urgent",
+          "description": "Sent right away, even while away."
+        }
+      }
+    },
+    "analyser": {
+      "name": "Analyse the home",
+      "description": "Looks for what could be paused while away (suggestions to confirm in the panel)."
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "services": {
+    "activer": {
+      "service": "mdi:bag-suitcase"
+    },
+    "revenir": {
+      "service": "mdi:home-import-outline"
+    },
+    "prolonger": {
+      "service": "mdi:calendar-edit"
+    },
+    "annuler_depart": {
+      "service": "mdi:calendar-remove"
+    },
+    "notifier": {
+      "service": "mdi:bell-outline"
+    },
+    "analyser": {
+      "service": "mdi:magnify-scan"
+    }
+  }
+}
