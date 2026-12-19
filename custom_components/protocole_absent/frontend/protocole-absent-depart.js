@@ -79,7 +79,9 @@ class ProtocoleAbsentDepart extends HTMLElement {
     }
     const depart = versChamps(d.brouillon?.depart);
     this._mode = depart.date ? "programmer" : "maintenant";
-    this._champs = { rDate: retour.date, rHeure: retour.heure, dDate: depart.date || retour.date, dHeure: depart.heure || "08:00" };
+    // Départ programmé proposé par défaut : demain à 8 h
+    const demain = versChamps(new Date(Date.now() + 86400000).toISOString()).date;
+    this._champs = { rDate: retour.date, rHeure: retour.heure, dDate: depart.date || demain, dHeure: depart.heure || "08:00" };
     this._apercu();
   }
 

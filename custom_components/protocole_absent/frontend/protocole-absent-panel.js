@@ -512,7 +512,7 @@ class ProtocoleAbsentPanel extends HTMLElement {
     if (a === "retablir") { await this._envoyer("retablir", { entites: [id] }); return; }
     if (a === "supprimer") {
       const el = this._element(id);
-      await this._envoyer("supprimer", { id, ignorer: true }, el?.cible?.type === "entite" ? this.t("retire") : null);
+      await this._envoyer("supprimer", { element_id: id, ignorer: true }, el?.cible?.type === "entite" ? this.t("retire") : null);
       return;
     }
     if (a === "actif") { const el = this._element(id); await this._envoyer("element", { element: { ...el, actif: !el.actif } }); return; }

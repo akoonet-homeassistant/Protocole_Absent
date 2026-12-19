@@ -438,10 +438,12 @@ class Moteur:
             return
         scenario = L.volets_scenario(self.hass)
         avant: dict[str, Any] = {}
-        if scenario and conf.get("scenario") in L.options(self.hass, scenario):
+        # Ordre des scénarios de volets_intelligents : Été, Hiver, Absents, Désactivé
+        option = L.option_choisie(self.hass, scenario, conf.get("scenario"), 2) if scenario else None
+        if option:
             etat = self.hass.states.get(scenario)
             avant["scenario"] = {"entity_id": scenario, "option": etat.state if etat else None}
-            await self._service("select.select_option", {"entity_id": scenario, "option": conf["scenario"]}, ctx, "volets_intelligents")
+            await self._service("select.select_option", {"entity_id": scenario, "option": option}, ctx, "volets_intelligents")
         if conf.get("horaires"):
             allumes = [e for e in L.volets_horaires_ouverture(self.hass) if (s := self.hass.states.get(e)) and s.state == "on"]
             if allumes:
@@ -465,11 +467,13 @@ class Moteur:
     async def _liaison_simulateur_depart(self, ctx: Context) -> None:
         conf = self.reglages["liaisons"]["simulateur"]
         mode = L.simulateur_mode(self.hass)
-        if not conf.get("actif") or not mode or conf.get("option") not in L.options(self.hass, mode):
+        # Ordre des modes de Lights Simulator : Arrêt, Auto, Forcé
+        option = L.option_choisie(self.hass, mode, conf.get("option"), 1) if mode else None
+        if not conf.get("actif") or not option:
             return
         etat = self.hass.states.get(mode)
         self.session["liaisons_avant"]["simulateur"] = {"entity_id": mode, "option": etat.state if etat else None}
-        await self._service("select.select_option", {"entity_id": mode, "option": conf["option"]}, ctx, "Lights Simulator")
+        await self._service("select.select_option", {"entity_id": mode, "option": option}, ctx, "Lights Simulator")
 
     # ------------------------------------------------------------------ reprises et retour
 

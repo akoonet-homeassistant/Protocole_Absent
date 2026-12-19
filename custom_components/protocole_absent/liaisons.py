@@ -55,6 +55,18 @@ def options(hass: HomeAssistant, entity_id: str | None) -> list[str]:
     return [str(o) for o in (etat.attributes.get("options") or [])] if etat else []
 
 
+def option_choisie(hass: HomeAssistant, entity_id: str | None, voulue: str | None, rang_defaut: int) -> str | None:
+    """Option à choisir : celle réglée si elle existe, sinon celle du rang attendu.
+
+    Les libellés de Lights Simulator et de volets_intelligents dépendent de la langue
+    (« Auto », « Absents »…) mais leur ordre ne change pas.
+    """
+    liste = options(hass, entity_id)
+    if voulue in liste:
+        return voulue
+    return liste[rang_defaut] if len(liste) > rang_defaut else None
+
+
 def alarme_protocole(hass: HomeAssistant) -> str | None:
     """Alarme suivie par Protocole Alarme, si l'intégration est chargée."""
     for entree in hass.config_entries.async_entries(PA_DOMAINE):

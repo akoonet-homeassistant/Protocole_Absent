@@ -305,12 +305,13 @@ async def ws_element(hass, connection, msg, moteur: Moteur) -> None:
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): f"{DOMAIN}/supprimer", vol.Required("id"): str, vol.Optional("ignorer", default=True): bool}
+    # « element_id » et pas « id » : « id » est le numéro du message websocket
+    {vol.Required("type"): f"{DOMAIN}/supprimer", vol.Required("element_id"): str, vol.Optional("ignorer", default=True): bool}
 )
 @websocket_api.async_response
 @_commande(admin=True)
 async def ws_supprimer(hass, connection, msg, moteur: Moteur) -> None:
-    moteur.supprimer_element(msg["id"], msg["ignorer"], connection.user.is_admin)
+    moteur.supprimer_element(msg["element_id"], msg["ignorer"], connection.user.is_admin)
     connection.send_result(msg["id"], {})
 
 

@@ -259,6 +259,8 @@ async def appliquer(hass: HomeAssistant, entity_id: str, element: dict, ctx: Con
         await _appel(hass, "automation.turn_off", {**cible, "stop_actions": True}, ctx)
     elif action == ACT_HORS_GEL:
         etat = hass.states.get(entity_id)
+        if etat is not None and etat.state == "off":
+            return  # chauffage déjà arrêté (ex. un poêle l'été) : on ne l'allume pas pour le hors-gel
         modes = (etat.attributes.get("hvac_modes") if etat else None) or []
         donnees = {**cible, "temperature": p.get("temperature", 12.0)}
         if "heat" in modes and (etat is None or etat.state != "heat"):
