@@ -110,7 +110,7 @@ name: Absent   # facultatif
 |:---:|:---:|:---:|
 | ![Cartes](docs/screenshots/cartes.png) | ![Fenêtre](docs/screenshots/carte_fenetre.png) | ![Fenêtre absent](docs/screenshots/carte_fenetre_absent.png) |
 
-Au repos, la carte indique combien d'éléments sont prêts à être coupés. Pendant l'absence, elle affiche le compte à rebours, l'avancement du séjour et la prochaine étape ; sa fenêtre permet de changer la date de retour, de couper le garde-fou des volets (si quelqu'un passe à la maison) et de revenir plus tôt.
+Au repos, la carte reste verte, « À la maison », et indique combien d'éléments sont prêts à être coupés. Un départ programmé la passe en orange ; elle ne devient rouge, « Absent », que pendant l'absence. Elle affiche alors le compte à rebours, l'avancement du séjour et la prochaine étape ; sa fenêtre permet de changer la date de retour, de couper le garde-fou des volets (si quelqu'un passe à la maison) et de revenir plus tôt.
 
 ## Entités
 
@@ -248,7 +248,7 @@ type: custom:protocole-absent-card
 name: Away   # optional
 ```
 
-At rest, the card shows how many items are ready to be paused. While away, it shows the countdown, the stay progress and the next step; its dialog lets you change the return date, turn off the shutter guard (if someone visits the house) and come back early.
+At rest, the card stays green, “At home”, and shows how many items are ready to be paused. A scheduled departure turns it orange; it only turns red, “Away”, while you are away. It then shows the countdown, the stay progress and the next step; its dialog lets you change the return date, turn off the shutter guard (if someone visits the house) and come back early.
 
 ## Entities
 

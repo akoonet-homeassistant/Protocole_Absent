@@ -9,11 +9,12 @@ const ENTITE_STATUT = "sensor.protocole_absent_statut";
 
 const STYLE = `
   :host { display: block; ${THEME} }
-  ha-card { cursor: pointer; padding: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center;
+  ha-card { cursor: pointer; color: var(--pa-texte); padding: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center;
     min-height: 112px; height: 100%; box-sizing: border-box; transition: background .2s; overflow: hidden; }
   ha-card.actif { background: var(--pa-rouge); color: #fff; }
   ha-card.programme { background: var(--pa-teinte-orange); }
-  .rond { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--pa-teinte-rouge); color: var(--pa-rouge); }
+  .rond { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--pa-teinte-vert); color: var(--pa-vert); }
+  ha-card.vide .rond { background: var(--pa-fond); color: var(--pa-gris); }
   .rond ha-icon { --mdc-icon-size: 26px; }
   ha-card.programme .rond { background: var(--pa-carte); color: var(--pa-orange); }
   .compte { font-size: 30px; font-weight: 600; line-height: 1; }
@@ -91,25 +92,33 @@ class ProtocoleAbsentCard extends HTMLElement {
 
   _contenu() {
     const d = this._d;
-    const nom = this._config.name || (langue(this._hass) === "fr" ? "Absent" : "Away");
-    const contenu = { classe: "", haut: { icone: "mdi:bag-suitcase" }, nom, sous: this.t("choisir_retour"), avance: null };
+    const nom = this._config.name;
+    const contenu = { classe: "vide", haut: { icone: "mdi:home-outline" }, nom: nom || this.t("titre_vide"), sous: this.t("choisir_retour"), avance: null };
     if (this._erreur && !d) contenu.sous = this._erreur;
     if (!d) return contenu;
     const s = d.session;
     if (s.statut === "programme") {
-      Object.assign(contenu, { classe: "programme", haut: { icone: "mdi:calendar-clock" }, sous: this.t("depart_le", { d: formatDate(this._hass, s.depart) }) });
+      Object.assign(contenu, {
+        classe: "programme", haut: { icone: "mdi:calendar-clock" }, nom: nom || this.t("titre_programme"),
+        sous: this.t("prog_sous", { d: formatDate(this._hass, s.depart), r: formatDate(this._hass, s.retour) }),
+      });
     } else if (s.statut === "absent" || s.statut === "reveil") {
       const debut = new Date(s.debut || Date.now()).getTime();
       const fin = new Date(s.retour).getTime();
       const prochaine = d.reprises?.[0];
       Object.assign(contenu, {
-        classe: "actif",
+        classe: "actif", nom: nom || this.t("titre_absent"),
         haut: { compte: this.t("j_moins", { n: joursAvant(s.retour) }) },
         sous: prochaine ? this.t("etape", { n: prochaine.nom, d: formatDate(this._hass, prochaine.quand) }) : this.t("retour_le", { d: formatDate(this._hass, s.retour) }),
         avance: Math.min(100, Math.max(0, Math.round(((Date.now() - debut) / Math.max(1, fin - debut)) * 100))),
       });
+    } else if (d.n_elements) {
+      Object.assign(contenu, {
+        classe: "repos", haut: { icone: "mdi:home" }, nom: nom || this.t("titre_repos"),
+        sous: this.t(d.n_elements === 1 ? "pret_1" : "pret_n", { n: d.n_elements }),
+      });
     } else {
-      contenu.sous = d.n_elements ? this.t("pret_n", { n: d.n_elements }) : this.t("liste_vide_court");
+      contenu.sous = this.t("liste_vide_court");
     }
     return contenu;
   }
@@ -190,7 +199,7 @@ class ProtocoleAbsentCardEditor extends HTMLElement {
       this._champ = document.createElement("input");
       this._champ.maxLength = 40;
       this._champ.style.cssText = "min-height:40px;border-radius:8px;border:1px solid var(--divider-color);padding:0 10px;font:inherit;background:var(--card-background-color);color:var(--primary-text-color)";
-      this._champ.placeholder = langue(this._hass) === "fr" ? "Absent" : "Away";
+      this._champ.placeholder = langue(this._hass) === "fr" ? "Selon l'état (par défaut)" : "Based on status (default)";
       this._champ.addEventListener("change", () => {
         const config = { ...this._config, name: this._champ.value.trim() };
         if (!config.name) delete config.name;
