@@ -89,6 +89,12 @@ export const TEXTES = {
     "err.preset_vide": "Choisissez un préréglage.", "err.option_vide": "Choisissez une option.", "err.valeur_vide": "Indiquez une valeur.",
     "err.trop_elements": "Nombre maximal d'éléments atteint.", "err.json": "Données JSON invalides.", "err.unauthorized": "Réservé aux administrateurs.",
     version: "Version {v}",
+    raccourcis: "Retour dans", plus_3j: "3 jours", plus_1s: "1 semaine", plus_2s: "2 semaines",
+    duree: "{n} jour(s) d'absence", duree_heures: "Moins d'un jour d'absence",
+    commencer: "Commencer", commencer_desc: "Aucun élément à couper pour l'instant. L'analyse de la maison propose une liste à valider.",
+    bandeau_absent: "Vous êtes absent : les changements de la liste s'appliqueront au prochain départ.",
+    retire: "Retiré. Vous le retrouverez dans « Ignorés ».", tout_ajouter_court: "Tout ajouter",
+    relance_prevue: "Prévu le {d}",
   },
   en: {
     titre: "Protocole Absent", chargement: "Loading…", erreur_affichage: "The panel could not be displayed:",
@@ -171,6 +177,12 @@ export const TEXTES = {
     "err.preset_vide": "Choose a preset.", "err.option_vide": "Choose an option.", "err.valeur_vide": "Enter a value.",
     "err.trop_elements": "Maximum number of items reached.", "err.json": "Invalid JSON data.", "err.unauthorized": "Administrators only.",
     version: "Version {v}",
+    raccourcis: "Back in", plus_3j: "3 days", plus_1s: "1 week", plus_2s: "2 weeks",
+    duree: "{n}-day absence", duree_heures: "Less than a day away",
+    commencer: "Get started", commencer_desc: "Nothing to pause yet. The home analysis suggests a list to confirm.",
+    bandeau_absent: "You are away: changes to the list will apply to the next departure.",
+    retire: "Removed. You will find it under “Ignored”.", tout_ajouter_court: "Add all",
+    relance_prevue: "Planned on {d}",
   },
 };
 

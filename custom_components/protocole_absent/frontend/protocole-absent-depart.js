@@ -38,6 +38,9 @@ const STYLE = `
   .sw i { width: 40px; height: 24px; border-radius: 12px; background: #b9bec6; position: relative; flex: none; }
   .sw i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .15s; }
   .sw.on i { background: var(--bleu); } .sw.on i::after { left: 19px; }
+  .puces { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--gris); }
+  .puces button { min-height: 34px; padding: 0 12px; border-radius: 17px; border: 1px solid var(--trait); background: transparent; color: var(--bleu); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+  .duree { font-size: 13px; color: var(--gris); margin-top: -4px; }
   a.lien { color: var(--bleu); font-size: 14px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
 `;
 
@@ -114,6 +117,19 @@ class ProtocoleAbsentDepart extends HTMLElement {
     if (!b) return;
     const a = b.dataset.a;
     if (a === "mode") { this._mode = b.dataset.v; this._dessiner(); return; }
+    if (a === "plus") {
+      const base = new Date();
+      base.setDate(base.getDate() + Number(b.dataset.v));
+      this._champs.rDate = versChamps(base.toISOString()).date;
+      this._confirmer = null;
+      this._apercu();
+      return;
+    }
+    if (a === "preparer") { this.dispatchEvent(new CustomEvent("pa-preparer", { bubbles: true, composed: true })); return; }
+    if (["activer", "prolonger"].includes(a)) {
+      const probleme = this._verifier(a === "activer");
+      if (probleme) { this._erreur = this.t(probleme); this._confirmer = null; this._dessiner(); return; }
+    }
     if (["activer", "revenir", "annuler", "prolonger"].includes(a) && this._confirmer !== a) {
       this._confirmer = a; this._dessiner(); return;
     }
@@ -125,17 +141,37 @@ class ProtocoleAbsentDepart extends HTMLElement {
     else if (a === "non") { this._confirmer = null; this._dessiner(); }
   }
 
+  // Mêmes contrôles que le serveur, avant de demander la confirmation
+  _verifier(avecDepart) {
+    const retour = this._retourIso ? new Date(this._retourIso).getTime() : NaN;
+    if (Number.isNaN(retour)) return "err.retour_manquant";
+    if (retour <= Date.now() + 60000) return "err.retour_passe";
+    if (retour - Date.now() > 366 * 86400000) return "err.retour_trop_loin";
+    const depart = avecDepart && this._departIso ? new Date(this._departIso).getTime() : null;
+    if (depart && depart >= retour) return "err.depart_apres_retour";
+    return null;
+  }
+
+  _texteDuree() {
+    const retour = this._retourIso ? new Date(this._retourIso).getTime() : NaN;
+    if (Number.isNaN(retour) || retour <= Date.now()) return "";
+    const debut = this._mode === "programmer" && this._departIso ? new Date(this._departIso).getTime() : Date.now();
+    const jours = Math.ceil((retour - debut) / 86400000);
+    return jours >= 1 ? this.t("duree", { n: jours }) : this.t("duree_heures");
+  }
+
   _changement(e) {
     const c = e.target.dataset.c;
     if (!c || !this._champs) return;
     this._champs[c] = e.target.value;
     this._confirmer = null;
+    this._erreur = null;
     if (c.startsWith("r")) this._apercu(); else this._dessiner();
   }
 
   _resumeCategories() {
     const d = this._d;
-    const morceaux = CATEGORIES.filter(([c]) => d.categories?.[c]).map(([c]) => `${this.t(`cat.${c}`)} (${d.categories[c]})`);
+    const morceaux = CATEGORIES.filter(([c]) => d.categories?.[c]).map(([c]) => `${esc(this.t(`cat.${c}`))} (${d.categories[c]})`);
     const l = d.liaisons || {};
     if (l.volets_intelligents) morceaux.push("volets_intelligents");
     if (l.alarme) morceaux.push(this.t("alarme"));
@@ -144,29 +180,33 @@ class ProtocoleAbsentDepart extends HTMLElement {
   }
 
   _listeReprises(reprises) {
-    if (!reprises || !reprises.length) return `<div class="phrase">${this.t("aucune_reprise")}</div>`;
+    if (!reprises || !reprises.length) return `<div class="phrase">${esc(this.t("aucune_reprise"))}</div>`;
     const ic = Object.fromEntries(CATEGORIES.map(([c, i]) => [c, i]));
-    return `<div>${reprises.map((r) => `<div class="ligne"><span><ha-icon icon="${ic[r.categorie] || "mdi:restart"}"></ha-icon>${esc(r.nom)}</span>
+    return `<div>${reprises.map((r) => `<div class="ligne"><span><ha-icon icon="${esc(ic[r.categorie] || "mdi:restart")}"></ha-icon>${esc(r.nom)}</span>
       <span class="q">${esc(formatDate(this._hass, r.quand))}</span></div>`).join("")}</div>`;
   }
 
   _boutonConfirme(action, libelle, classe) {
     const conf = this._confirmer === action;
-    return `<button class="btn ${classe}" data-a="${action}" ${this._occupe ? "disabled" : ""}>${esc(conf ? this.t("confirmer") : libelle)}</button>
-      ${conf ? `<button class="btn" data-a="non">${this.t("annuler")}</button>` : ""}`;
+    return `<button class="btn ${esc(classe)}" data-a="${esc(action)}" ${this._occupe ? "disabled" : ""}>${esc(conf ? this.t("confirmer") : libelle)}</button>
+      ${conf ? `<button class="btn" data-a="non">${esc(this.t("annuler"))}</button>` : ""}`;
   }
 
-  _champsRetour() {
+  _champsRetour(raccourcis = false) {
     const c = this._champs;
-    return `<div class="deux"><label class="champ">${this.t("date_retour")}<input type="date" data-c="rDate" value="${esc(c.rDate)}"></label>
-      <label class="champ">${this.t("heure_retour")}<input type="time" data-c="rHeure" value="${esc(c.rHeure)}"></label></div>`;
+    const duree = this._texteDuree();
+    return `<div class="deux"><label class="champ">${esc(this.t("date_retour"))}<input type="date" data-c="rDate" value="${esc(c.rDate)}"></label>
+      <label class="champ">${esc(this.t("heure_retour"))}<input type="time" data-c="rHeure" value="${esc(c.rHeure)}"></label></div>
+      ${raccourcis ? `<div class="puces">${esc(this.t("raccourcis"))} <button data-a="plus" data-v="3">${esc(this.t("plus_3j"))}</button>
+        <button data-a="plus" data-v="7">${esc(this.t("plus_1s"))}</button><button data-a="plus" data-v="14">${esc(this.t("plus_2s"))}</button></div>` : ""}
+      ${duree ? `<div class="duree">${esc(duree)}</div>` : ""}`;
   }
 
   _dessiner() {
     if (!this._hass) return;
     this._dessine = true;
     const d = this._d;
-    if (!d) { this.shadowRoot.innerHTML = `<style>${STYLE}</style><div>${this.t("chargement")}</div>`; return; }
+    if (!d) { this.shadowRoot.innerHTML = `<style>${STYLE}</style><div>${esc(this.t("chargement"))}</div>`; return; }
     if (!this._champs) this._initChamps();
     const s = d.session;
     const err = this._erreur ? `<div class="erreur">${esc(this._erreur)}</div>` : "";
@@ -176,24 +216,25 @@ class ProtocoleAbsentDepart extends HTMLElement {
       const c = this._champs;
       const vide = !d.n_elements;
       corps = `
-        <div class="seg"><button data-a="mode" data-v="maintenant" class="${this._mode === "maintenant" ? "on" : ""}">${this.t("maintenant")}</button>
-          <button data-a="mode" data-v="programmer" class="${this._mode === "programmer" ? "on" : ""}">${this.t("programmer")}</button></div>
-        ${this._mode === "programmer" ? `<div class="deux"><label class="champ">${this.t("depart")}<input type="date" data-c="dDate" value="${esc(c.dDate)}"></label>
-          <label class="champ">${this.t("heure")}<input type="time" data-c="dHeure" value="${esc(c.dHeure)}"></label></div>` : ""}
-        ${this._champsRetour()}
-        <div class="titre-bloc">${this.t("reprises_calc")}</div>
+        <div class="seg"><button data-a="mode" data-v="maintenant" class="${this._mode === "maintenant" ? "on" : ""}">${esc(this.t("maintenant"))}</button>
+          <button data-a="mode" data-v="programmer" class="${this._mode === "programmer" ? "on" : ""}">${esc(this.t("programmer"))}</button></div>
+        ${this._mode === "programmer" ? `<div class="deux"><label class="champ">${esc(this.t("depart"))}<input type="date" data-c="dDate" value="${esc(c.dDate)}"></label>
+          <label class="champ">${esc(this.t("heure"))}<input type="time" data-c="dHeure" value="${esc(c.dHeure)}"></label></div>` : ""}
+        ${this._champsRetour(true)}
+        <div class="titre-bloc">${esc(this.t("reprises_calc"))}</div>
         ${this._listeReprises(this._reprises)}
-        <div class="titre-bloc">${this.t("ce_qui_va")}</div>
-        <div class="phrase">${vide ? esc(this.t("liste_vide_court")) : esc(this._resumeCategories())}</div>
+        <div class="titre-bloc">${esc(this.t("ce_qui_va"))}</div>
+        <div class="phrase">${vide ? esc(this.t(this._lien ? "liste_vide_court" : "commencer_desc")) : esc(this._resumeCategories())}</div>
         ${err}
-        ${vide && this._lien ? `<a class="lien" href="/protocole-absent"><ha-icon icon="mdi:format-list-checks"></ha-icon>${this.t("preparer")}</a>`
+        ${vide ? (this._lien ? `<a class="lien" href="/protocole-absent"><ha-icon icon="mdi:format-list-checks"></ha-icon>${esc(this.t("preparer"))}</a>`
+            : `<button class="btn bleu" data-a="preparer"><ha-icon icon="mdi:magnify-scan"></ha-icon>${esc(this.t("commencer"))}</button>`)
           : this._boutonConfirme("activer", this._mode === "programmer" ? this.t("programmer_depart") : this.t("activer"), "rouge")}`;
     } else if (s.statut === "programme") {
       corps = `
         <div class="etat"><div class="ic orange"><ha-icon icon="mdi:calendar-clock"></ha-icon></div>
           <div><div class="t">${esc(this.t("depart_le", { d: formatDate(this._hass, s.depart) }))}</div>
           <div class="s">${esc(this.t("retour_le", { d: formatDate(this._hass, s.retour) }))}</div></div></div>
-        <div class="titre-bloc">${this.t("reprises_calc")}</div>${this._listeReprises(d.reprises)}
+        <div class="titre-bloc">${esc(this.t("reprises_calc"))}</div>${this._listeReprises(d.reprises)}
         ${this._champsRetour()}${err}
         ${this._boutonConfirme("prolonger", this.t("maj_retour"), "bleu")}
         ${this._boutonConfirme("annuler", this.t("annuler_depart"), "")}`;
@@ -211,10 +252,10 @@ class ProtocoleAbsentDepart extends HTMLElement {
         <div class="etat"><div class="ic rouge"><ha-icon icon="mdi:home-lock"></ha-icon></div>
           <div><div class="t">${esc(this.t("absent_jusqu", { d: formatDate(this._hass, s.retour) }))}</div>
           <div class="s">${esc(this.t("j_moins", { n: jours }))}${s.par ? " · " + esc(this.t("par", { p: s.par })) : ""}</div></div></div>
-        <div class="infos">${infos.map(([i, t]) => `<div><ha-icon icon="${i}"></ha-icon><span>${esc(t)}</span></div>`).join("")}</div>
+        <div class="infos">${infos.map(([i, t]) => `<div><ha-icon icon="${esc(i)}"></ha-icon><span>${esc(t)}</span></div>`).join("")}</div>
         <div class="sw ${d.garde_volets ? "on" : ""}" data-a="garde" role="switch" aria-checked="${!!d.garde_volets}" tabindex="0">
-          <span><div>${this.t("garde_carte")}</div><div class="s">${this.t("garde_carte_desc")}</div></span><i></i></div>
-        <div class="titre-bloc">${this.t("nouvelle_date")}</div>
+          <span><div>${esc(this.t("garde_carte"))}</div><div class="s">${esc(this.t("garde_carte_desc"))}</div></span><i></i></div>
+        <div class="titre-bloc">${esc(this.t("nouvelle_date"))}</div>
         ${this._champsRetour()}${err}
         ${this._boutonConfirme("prolonger", this.t("maj_retour"), "bleu")}
         ${this._confirmer === "revenir" ? `<div class="phrase">${esc(this.t("confirm_retour"))}</div>` : ""}

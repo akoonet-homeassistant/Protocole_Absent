@@ -225,8 +225,8 @@ def analyser(hass: HomeAssistant, elements: list[dict], ignores: list[str]) -> l
     """Propositions d'éléments à ajouter (ni déjà présents, ni ignorés)."""
     reg = er.async_get(hass)
     devices = dr.async_get(hass)
-    deja = {e["cible"]["entity_id"] for e in elements if e["cible"]["type"] == "entite"}
-    deja |= entites_coupees(hass, [e for e in elements if e["cible"]["type"] != "entite"])
+    coupees = entites_coupees(hass, elements)
+    deja = coupees | {e["cible"]["entity_id"] for e in elements if e["cible"]["type"] == "entite"}
     ignorees = set(ignores)
     propositions: list[dict] = []
     for entree in reg.entities.values():
@@ -244,7 +244,7 @@ def analyser(hass: HomeAssistant, elements: list[dict], ignores: list[str]) -> l
             propositions.append(proposition)
 
     # Automatisations qui contrediraient l'absence : calculées sur la liste actuelle + les propositions sûres
-    visees = entites_coupees(hass, elements) | {
+    visees = coupees | {
         p["cible"]["entity_id"] for p in propositions if not p["verifier"]
     }
     for automation, touchees in automatisations_genantes(hass, visees).items():

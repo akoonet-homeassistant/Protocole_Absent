@@ -401,8 +401,10 @@ class Moteur:
                 self.session["coupes"].append(element["id"])
             return
         photos = self.session["photos"].setdefault(element["id"], {})
+        # Rien à retenir pour un élément qui n'est jamais remis (lumières, volets…) : stockage plus léger
+        retenir = reprendre_photo and (element.get("reprise") or {}).get("mode") != REP_AUCUNE
         for entity_id in E.entites_de(self.hass, element):
-            if reprendre_photo and entity_id not in photos:
+            if retenir and entity_id not in photos:
                 avant = E.photo(self.hass, entity_id)
                 if avant is not None:
                     photos[entity_id] = avant

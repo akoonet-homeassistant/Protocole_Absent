@@ -43,13 +43,14 @@ Il fait partie de la même famille que [Protocole Alarme](https://github.com/ako
 
 ## Installation
 
-### Avec HACS (recommandé)
+### Avec HACS / Marketplace (recommandé)
 
 [![Ouvrir dans HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=akoonet-homeassistant&repository=protocole_absent&category=integration)
 
-1. HACS → menu ⋮ → **Dépôts personnalisés** → `https://github.com/akoonet-homeassistant/protocole_absent`, catégorie **Intégration**.
-2. Cherchez **Protocole Absent**, téléchargez-le, puis redémarrez Home Assistant.
-3. **Paramètres → Appareils et services → Ajouter une intégration → Protocole Absent**.
+1. Dans **HACS / Marketplace**, cherchez **Protocole Absent**, téléchargez-le, puis redémarrez Home Assistant.
+2. **Paramètres → Appareils et services → Ajouter une intégration → Protocole Absent**.
+
+S'il n'apparaît pas encore dans la recherche, ajoutez-le comme dépôt personnalisé : menu ⋮ → **Dépôts personnalisés** → `https://github.com/akoonet-homeassistant/protocole_absent`, catégorie **Intégration**, puis reprenez à l'étape 1.
 
 ### Manuelle
 
@@ -60,10 +61,10 @@ Home Assistant 2024.12 ou plus récent est nécessaire.
 ## Premiers pas
 
 1. Ouvrez le panneau **Protocole Absent** dans la barre latérale.
-2. Onglet **À couper** : l'analyse propose ce qui peut être coupé. Touchez **Tout ajouter**, ou ajoutez et ignorez élément par élément.
+2. Touchez **Commencer** : l'onglet **À couper** s'ouvre avec ce que l'analyse propose. Touchez **Tout ajouter**, ou ajoutez et ignorez élément par élément.
 3. Onglet **À relancer** : vérifiez ce qui repart avant votre retour.
 4. Onglet **Liaisons** : choisissez l'alarme à armer, le mode de Lights Simulator et le scénario de volets_intelligents.
-5. Le jour du départ : onglet **Départ** (ou la carte), choisissez la date de retour et **Activez le mode absent**.
+5. Le jour du départ : onglet **Départ** (ou la carte), choisissez la date de retour (ou touchez 3 jours, 1 semaine, 2 semaines) et **Activez le mode absent**. Le bouton demande une confirmation.
 
 ## Le panneau
 
@@ -193,13 +194,14 @@ It belongs to the same family as [Protocole Alarme](https://github.com/akoonet-h
 
 ## Installation
 
-### With HACS (recommended)
+### With HACS / Marketplace (recommended)
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=akoonet-homeassistant&repository=protocole_absent&category=integration)
 
-1. HACS → ⋮ menu → **Custom repositories** → `https://github.com/akoonet-homeassistant/protocole_absent`, category **Integration**.
-2. Search for **Protocole Absent**, download it, then restart Home Assistant.
-3. **Settings → Devices & services → Add integration → Protocole Absent**.
+1. In **HACS / Marketplace**, search for **Protocole Absent**, download it, then restart Home Assistant.
+2. **Settings → Devices & services → Add integration → Protocole Absent**.
+
+If it does not show up in the search yet, add it as a custom repository: ⋮ menu → **Custom repositories** → `https://github.com/akoonet-homeassistant/protocole_absent`, category **Integration**, then go back to step 1.
 
 ### Manual
 
@@ -210,10 +212,10 @@ Home Assistant 2024.12 or newer is required.
 ## Getting started
 
 1. Open the **Protocole Absent** panel in the sidebar.
-2. **To pause** tab: the analysis suggests what can be paused. Tap **Add all**, or add and ignore item by item.
+2. Tap **Get started**: the **To pause** tab opens with what the analysis suggests. Tap **Add all**, or add and ignore item by item.
 3. **To restart** tab: check what restarts before you come back.
 4. **Links** tab: choose the alarm to arm, the Lights Simulator mode and the volets_intelligents scenario.
-5. On departure day: **Departure** tab (or the card), choose the return date and **Turn on away mode**.
+5. On departure day: **Departure** tab (or the card), choose the return date (or tap 3 days, 1 week, 2 weeks) and **Turn on away mode**. The button asks for confirmation.
 
 ## Panel
 

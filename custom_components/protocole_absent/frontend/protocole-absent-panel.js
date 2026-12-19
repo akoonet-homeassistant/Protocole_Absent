@@ -54,7 +54,11 @@ class ProtocoleAbsentPanel extends HTMLElement {
     const premier = !this._hass;
     this._hass = hass;
     if (this._depart) this._depart.hass = hass;
-    if (premier) this._charger();
+    // Rechargement quand l'intégration change d'état (départ, reprise, retour…), sans attendre la minuterie
+    const cle = ["sensor.protocole_absent_statut", "sensor.protocole_absent_elements_coupes", "sensor.protocole_absent_messages_retenus"]
+      .map((e) => hass.states[e]?.last_updated || "").join("|");
+    if (premier) { this._cle = cle; this._charger(); }
+    else if (cle !== this._cle) { this._cle = cle; if (this._vue === "liste") this._charger(true); }
   }
   set narrow(v) { this._narrow = v; }
   set panel(v) { this._panel = v; }
@@ -65,9 +69,14 @@ class ProtocoleAbsentPanel extends HTMLElement {
       this.shadowRoot.addEventListener("change", (e) => this._changement(e));
       this.shadowRoot.addEventListener("input", (e) => this._saisie(e));
       this.shadowRoot.addEventListener("pa-maj", () => this._charger(true));
+      this.shadowRoot.addEventListener("pa-preparer", () => {
+        this._onglet = "couper";
+        this._dessiner();
+        if (this._admin && !(this._d?.propositions || []).length) this._envoyer("analyser", {});
+      });
       this._ecoute = true;
     }
-    this._minuterie = setInterval(() => { if (!document.hidden && this._vue === "liste") this._charger(true); }, 15000);
+    this._minuterie = setInterval(() => { if (!document.hidden && this._vue === "liste") this._charger(true); }, 60000);
     this._dessiner();
   }
   disconnectedCallback() { clearInterval(this._minuterie); clearTimeout(this._minuterieMessage); }
@@ -149,12 +158,13 @@ class ProtocoleAbsentPanel extends HTMLElement {
     try {
       const d = this._d;
       const s = d.session;
-      const pastille = `<span class="pastille ${STATUT_PASTILLE[s.statut] || ""}"><span class="point"></span>${esc(this.t(`st_${s.statut}`))}</span>`;
-      const onglets = ONGLETS.map((o) => `<button class="onglet ${this._onglet === o ? "on" : ""}" data-a="onglet" data-v="${o}">${esc(this.t(`onglet_${o}`))}</button>`).join("");
+      const pastille = `<span class="pastille ${esc(STATUT_PASTILLE[s.statut] || "")}"><span class="point"></span>${esc(this.t(`st_${s.statut}`))}</span>`;
+      const nProps = (d.propositions || []).length;
+      const onglets = ONGLETS.map((o) => `<button class="onglet ${this._onglet === o ? "on" : ""}" data-a="onglet" data-v="${esc(o)}">${esc(this.t(`onglet_${o}`))}${o === "couper" && nProps ? `<span class="badge">${nProps}</span>` : ""}</button>`).join("");
       const message = this._message ? `<div class="message ${this._message.erreur ? "erreur" : ""}">${esc(this._message.texte)}</div>` : "";
       const contenu = this._vue === "editeur" ? this._vueEditeur() : this[`_vue_${this._onglet}`]();
       this.shadowRoot.innerHTML = `<style>${STYLE}</style>
-        <header><div class="ligne-titre">${this._narrow ? `<ha-menu-button></ha-menu-button>` : ""}<ha-icon class="logo" icon="mdi:bag-suitcase"></ha-icon><h1>${this.t("titre")}</h1>${pastille}</div>
+        <header><div class="ligne-titre">${this._narrow ? `<ha-menu-button></ha-menu-button>` : ""}<ha-icon class="logo" icon="mdi:bag-suitcase"></ha-icon><h1>${esc(this.t("titre"))}</h1>${pastille}</div>
         <nav>${onglets}</nav></header>${message}<main>${contenu}
         <p class="pied-version">${esc(this.t("version", { v: d.version }))}</p></main>`;
       const menu = this.shadowRoot.querySelector("ha-menu-button");
@@ -173,6 +183,10 @@ class ProtocoleAbsentPanel extends HTMLElement {
     }
   }
 
+  _bandeauAbsent() {
+    return ["absent", "reveil"].includes(this._d.session.statut) ? `<div class="bandeau orange">${esc(this.t("bandeau_absent"))}</div>` : "";
+  }
+
   _lectureSeule() { return this._admin ? "" : `<div class="bandeau">${esc(this.t("lecture_seule"))}</div>`; }
 
   // ---- Départ
@@ -181,9 +195,9 @@ class ProtocoleAbsentPanel extends HTMLElement {
     const sejour = d.sejours?.[0];
     const journal = (d.journal || []).slice(0, 30);
     return `<div class="grille">
-      <section class="carte"><h2>${this.t("partir_titre")}</h2><div id="depart"></div></section>
+      <section class="carte"><h2>${esc(this.t("partir_titre"))}</h2><div id="depart"></div></section>
       <div class="pile">
-        ${sejour ? `<section class="carte"><h2>${this.t("dernier_sejour")}</h2>
+        ${sejour ? `<section class="carte"><h2>${esc(this.t("dernier_sejour"))}</h2>
           <p class="sous">${esc(this.t("sejour_resume", { d: formatDate(this._hass, sejour.debut, false), f: formatDate(this._hass, sejour.fin, false), j: sejour.jours, n: sejour.coupes }))}
           · ${esc(this.t(`r.${sejour.raison}`))}</p>
           ${sejour.reprises?.length ? `<p class="sous">${esc(this.t("reprises_faites", { l: sejour.reprises.join(", ") }))}</p>` : ""}
@@ -191,36 +205,36 @@ class ProtocoleAbsentPanel extends HTMLElement {
           ${sejour.alarme?.length ? `<p class="sous alerte">${esc(this.t("alarme_declenchee", { n: sejour.alarme.length }))}</p>` : ""}
           ${sejour.erreurs?.length ? `<p class="sous alerte">${esc(this.t("erreurs", { n: sejour.erreurs.length }))} : ${esc(sejour.erreurs.map((e) => e.element).join(", "))}</p>` : ""}
         </section>` : ""}
-        <section class="carte"><h2>${this.t("journal")}</h2>
-          ${journal.length ? journal.map((j) => `<div class="ligne-j"><ha-icon icon="${J_ICONES[j.type] || "mdi:information-outline"}"></ha-icon>
+        <section class="carte"><h2>${esc(this.t("journal"))}</h2>
+          ${journal.length ? journal.map((j) => `<div class="ligne-j"><ha-icon icon="${esc(J_ICONES[j.type] || "mdi:information-outline")}"></ha-icon>
             <div class="noms"><span>${esc(this.t(`j.${j.type}`))}${j.detail ? " · " + esc(j.type === "retour" ? this.t(`r.${j.detail}`) : j.detail) : ""}</span>
             <span class="sous">${esc(formatDate(this._hass, j.quand))}${j.retour ? " → " + esc(formatDate(this._hass, j.retour)) : ""}</span></div></div>`).join("")
-            : `<p class="sous">${this.t("aucun_journal")}</p>`}
-          ${this._admin && journal.length ? `<div><button class="lien danger" data-a="vider">${this.t("vider_journal")}</button></div>` : ""}
+            : `<p class="sous">${esc(this.t("aucun_journal"))}</p>`}
+          ${this._admin && journal.length ? `<div><button class="lien danger" data-a="vider">${esc(this.t("vider_journal"))}</button></div>` : ""}
         </section>
       </div></div>`;
   }
 
   // ---- À couper
   _ligneElement(el, proposition = false) {
-    const raison = el.raison?.length ? ` · ${this.t("rallume", { l: el.raison.map((e) => this._nomEntite(e)).join(", ") })}` : "";
+    const raison = el.raison?.length ? ` · ${esc(this.t("rallume", { l: el.raison.map((e) => this._nomEntite(e)).join(", ") }))}` : "";
     const sous = proposition
       ? `${esc(this._texteAction(el))} · ${esc(this._texteReprise(el))}${esc(raison)}`
       : `${esc(this._texteAction(el))} · ${esc(this._texteReprise(el))}${el.cible.type !== "entite" ? " · " + esc(this.t("n_entites", { n: el.n_entites })) : ""}`;
     const id = el.cible.type === "entite" ? el.cible.entity_id : `${el.cible.type} · ${el.cible.domaine || ""}`;
     let boutons = "";
     if (proposition && this._admin) {
-      boutons = `<button class="btn-mini" data-a="ajouter" data-id="${el.id}">${this.t("ajouter")}</button>
+      boutons = `<button class="btn-mini" data-a="ajouter" data-id="${esc(el.id)}">${esc(this.t("ajouter"))}</button>
         <button class="icone-btn" data-a="ignorer" data-id="${esc(el.cible.entity_id)}" title="${esc(this.t("ignorer"))}" aria-label="${esc(this.t("ignorer"))}"><ha-icon icon="mdi:eye-off-outline"></ha-icon></button>`;
     } else if (!proposition && this._admin) {
-      boutons = `<button class="sw ${el.actif ? "on" : ""}" data-a="actif" data-id="${el.id}" role="switch" aria-checked="${!!el.actif}" aria-label="${esc(el.nom_affiche)}"><span></span></button>
-        <button class="icone-btn" data-a="modifier" data-id="${el.id}" aria-label="${esc(this.t("modifier"))}"><ha-icon icon="mdi:pencil-outline"></ha-icon></button>
-        <button class="icone-btn danger" data-a="supprimer" data-id="${el.id}" aria-label="${esc(this.t("supprimer"))}"><ha-icon icon="mdi:close"></ha-icon></button>`;
+      boutons = `<button class="sw ${el.actif ? "on" : ""}" data-a="actif" data-id="${esc(el.id)}" role="switch" aria-checked="${!!el.actif}" aria-label="${esc(el.nom_affiche)}"><span></span></button>
+        <button class="icone-btn" data-a="modifier" data-id="${esc(el.id)}" aria-label="${esc(this.t("modifier"))}"><ha-icon icon="mdi:pencil-outline"></ha-icon></button>
+        <button class="icone-btn danger" data-a="supprimer" data-id="${esc(el.id)}" aria-label="${esc(this.t("supprimer"))}"><ha-icon icon="mdi:close"></ha-icon></button>`;
     }
     return `<div class="ligne-el ${!proposition && !el.actif ? "eteint" : ""}">
-      <span class="ic ${this._couleur(el.categorie)}"><ha-icon icon="${this._icone(el)}"></ha-icon></span>
-      <div class="noms"><span class="nom">${esc(el.nom_affiche)}${el.verifier ? ` <span class="tag orange" title="${esc(this.t("a_verifier_desc"))}">${this.t("a_verifier")}</span>` : ""}
-        ${el.manquante ? ` <span class="tag rouge">${this.t("introuvable")}</span>` : ""}</span>
+      <span class="ic ${esc(this._couleur(el.categorie))}"><ha-icon icon="${esc(this._icone(el))}"></ha-icon></span>
+      <div class="noms"><span class="nom">${esc(el.nom_affiche)}${el.verifier ? ` <span class="tag orange" title="${esc(this.t("a_verifier_desc"))}">${esc(this.t("a_verifier"))}</span>` : ""}
+        ${el.manquante ? ` <span class="tag rouge">${esc(this.t("introuvable"))}</span>` : ""}</span>
         <span class="sous">${sous}</span><span class="id">${esc(id)}</span></div>${boutons}</div>`;
   }
 
@@ -230,9 +244,9 @@ class ProtocoleAbsentPanel extends HTMLElement {
       const cle = `${prefixe}:${c}`;
       const ouvert = this._ouverts.has(cle) || (proposition && liste.length <= 6);
       const actifs = liste.filter((e) => e.actif !== false).length;
-      return `<div class="groupe"><button class="titre-groupe" data-a="groupe" data-v="${cle}" aria-expanded="${ouvert}">
-        <ha-icon icon="${icone}"></ha-icon><span class="nom-groupe">${esc(this.t(`cat.${c}`))}</span>
-        <span class="nb">${proposition ? liste.length : `${actifs}/${liste.length}`}</span><ha-icon class="chevron" icon="${ouvert ? "mdi:chevron-up" : "mdi:chevron-down"}"></ha-icon></button>
+      return `<div class="groupe"><button class="titre-groupe" data-a="groupe" data-v="${esc(cle)}" aria-expanded="${ouvert}">
+        <ha-icon icon="${esc(icone)}"></ha-icon><span class="nom-groupe">${esc(this.t(`cat.${c}`))}</span>
+        <span class="nb">${proposition ? liste.length : `${actifs}/${liste.length}`}</span><ha-icon class="chevron" icon="${esc(ouvert ? "mdi:chevron-up" : "mdi:chevron-down")}"></ha-icon></button>
         ${ouvert ? `<div class="liste">${liste.map((e) => this._ligneElement(e, proposition)).join("")}</div>` : ""}</div>`;
     }).join("");
   }
@@ -241,22 +255,22 @@ class ProtocoleAbsentPanel extends HTMLElement {
     const d = this._d;
     const props = d.propositions || [];
     const surs = props.filter((p) => !p.verifier).length;
-    return `${this._lectureSeule()}
-      ${this._admin ? `<section class="carte"><div class="entete-vue"><h2>${this.t("propositions")} · ${props.length}</h2>
-          <button class="btn-mini" data-a="analyser"><ha-icon icon="mdi:magnify-scan"></ha-icon>&nbsp;${this.t("analyser")}</button></div>
-        <p class="sous">${this.t("propositions_desc")}</p>
+    return `${this._lectureSeule()}${this._bandeauAbsent()}
+      ${this._admin ? `<section class="carte"><div class="entete-vue"><h2>${esc(this.t("propositions"))} · ${props.length}</h2>
+          <button class="btn-mini" data-a="analyser"><ha-icon icon="mdi:magnify-scan"></ha-icon>&nbsp;${esc(this.t("analyser"))}</button></div>
+        <p class="sous">${esc(this.t("propositions_desc"))}</p>
+        ${surs ? `<button class="btn primaire" data-a="tout_ajouter"><ha-icon icon="mdi:playlist-plus"></ha-icon>${esc(this.t("tout_ajouter"))} · ${surs}</button>` : ""}
         ${props.length ? this._groupes(props, "p", true) : ""}
-        ${surs ? `<button class="btn contour" data-a="tout_ajouter">${esc(this.t("tout_ajouter"))} · ${surs}</button>` : ""}
       </section>` : ""}
-      <section class="carte"><div class="entete-vue"><h2>${this.t("onglet_couper")} · ${d.elements.length}</h2></div>
-        ${d.elements.length ? this._groupes(d.elements, "e", false) : `<p class="sous">${this.t("aucun_element")}</p>`}
-        ${this._admin ? `<button class="btn pointille" data-a="nouveau"><ha-icon icon="mdi:plus"></ha-icon>${this.t("ajouter_manuel")}</button>` : ""}
+      <section class="carte"><div class="entete-vue"><h2>${esc(this.t("onglet_couper"))} · ${d.elements.length}</h2></div>
+        ${d.elements.length ? this._groupes(d.elements, "e", false) : `<p class="sous">${esc(this.t("aucun_element"))}</p>`}
+        ${this._admin ? `<button class="btn pointille" data-a="nouveau"><ha-icon icon="mdi:plus"></ha-icon>${esc(this.t("ajouter_manuel"))}</button>` : ""}
       </section>
       ${this._admin && d.ignores.length ? `<section class="carte"><button class="titre-groupe" data-a="groupe" data-v="ignores">
           <ha-icon icon="mdi:eye-off-outline"></ha-icon><span class="nom-groupe">${esc(this.t("ignores", { n: d.ignores.length }))}</span>
-          <ha-icon class="chevron" icon="${this._ouverts.has("ignores") ? "mdi:chevron-up" : "mdi:chevron-down"}"></ha-icon></button>
+          <ha-icon class="chevron" icon="${esc(this._ouverts.has("ignores") ? "mdi:chevron-up" : "mdi:chevron-down")}"></ha-icon></button>
         ${this._ouverts.has("ignores") ? d.ignores.map((i) => `<div class="ligne-el"><div class="noms"><span class="nom">${esc(i.nom)}</span><span class="id">${esc(i.entity_id)}</span></div>
-          <button class="btn-mini" data-a="retablir" data-id="${esc(i.entity_id)}">${this.t("retablir")}</button></div>`).join("") : ""}</section>` : ""}`;
+          <button class="btn-mini" data-a="retablir" data-id="${esc(i.entity_id)}">${esc(this.t("retablir"))}</button></div>`).join("") : ""}</section>` : ""}`;
   }
 
   // ---- Éditeur
@@ -276,7 +290,7 @@ class ProtocoleAbsentPanel extends HTMLElement {
     const domaine = this._domaineBrouillon();
     const actions = [...(d.actions_domaine[domaine] || []), ...(this._admin ? ["personnalisee"] : [])];
     const etat = b.cible.type === "entite" ? this._hass.states[b.cible.entity_id] : null;
-    const seg = ["entite", "etiquette", "zone"].map((c) => `<button data-a="cible" data-v="${c}" class="${b.cible.type === c ? "on" : ""}">${this.t(`cible_${c}`)}</button>`).join("");
+    const seg = ["entite", "etiquette", "zone"].map((c) => `<button data-a="cible" data-v="${esc(c)}" class="${b.cible.type === c ? "on" : ""}">${esc(this.t(`cible_${c}`))}</button>`).join("");
     let cible = "";
     if (b.action !== "personnalisee") {
       if (b.cible.type === "entite") {
@@ -284,66 +298,66 @@ class ProtocoleAbsentPanel extends HTMLElement {
         const resultats = q.length < 2 ? [] : Object.values(this._hass.states)
           .filter((s) => d.actions_domaine[s.entity_id.split(".")[0]])
           .filter((s) => s.entity_id.includes(q) || String(s.attributes.friendly_name || "").toLowerCase().includes(q)).slice(0, 25);
-        cible = `${b.cible.entity_id ? `<div class="choisie"><ha-icon icon="${ICONES_DOMAINE[domaine] || "mdi:shape-outline"}"></ha-icon><div class="noms"><span class="nom">${esc(this._nomEntite(b.cible.entity_id))}</span><span class="id">${esc(b.cible.entity_id)}</span></div></div>` : ""}
-          <input type="search" data-r="recherche" placeholder="${esc(this.t("rechercher"))}" value="${esc(this._recherche)}">
+        cible = `${b.cible.entity_id ? `<div class="choisie"><ha-icon icon="${esc(ICONES_DOMAINE[domaine] || "mdi:shape-outline")}"></ha-icon><div class="noms"><span class="nom">${esc(this._nomEntite(b.cible.entity_id))}</span><span class="id">${esc(b.cible.entity_id)}</span></div></div>` : ""}
+          <input type="search" maxlength="100" data-r="recherche" placeholder="${esc(this.t("rechercher"))}" value="${esc(this._recherche)}">
           ${resultats.length ? `<div class="resultats">${resultats.map((s) => `<button class="resultat" data-a="choisir" data-id="${esc(s.entity_id)}">
-            <ha-icon icon="${ICONES_DOMAINE[s.entity_id.split(".")[0]] || "mdi:shape-outline"}"></ha-icon><span class="noms"><span>${esc(s.attributes.friendly_name || s.entity_id)}</span><span class="id">${esc(s.entity_id)}</span></span></button>`).join("")}</div>` : ""}`;
+            <ha-icon icon="${esc(ICONES_DOMAINE[s.entity_id.split(".")[0]] || "mdi:shape-outline")}"></ha-icon><span class="noms"><span>${esc(s.attributes.friendly_name || s.entity_id)}</span><span class="id">${esc(s.entity_id)}</span></span></button>`).join("")}</div>` : ""}`;
       } else {
         const liste = b.cible.type === "etiquette" ? d.etiquettes : d.zones;
         const cle = b.cible.type === "etiquette" ? "label_id" : "area_id";
-        cible = `<div class="deux"><label class="champ">${this.t(b.cible.type === "etiquette" ? "etiquette" : "zone")}
+        cible = `<div class="deux"><label class="champ">${esc(this.t(b.cible.type === "etiquette" ? "etiquette" : "zone"))}
           <select data-e="cible.${cle}"><option value=""></option>${liste.map((l) => `<option value="${esc(l.id)}" ${b.cible[cle] === l.id ? "selected" : ""}>${esc(l.nom)}</option>`).join("")}</select></label>
-          <label class="champ">${this.t("domaine")}<select data-e="cible.domaine"><option value=""></option>${Object.keys(d.actions_domaine).sort().map((x) => `<option value="${x}" ${b.cible.domaine === x ? "selected" : ""}>${x}</option>`).join("")}</select></label></div>`;
+          <label class="champ">${esc(this.t("domaine"))}<select data-e="cible.domaine"><option value=""></option>${Object.keys(d.actions_domaine).sort().map((x) => `<option value="${esc(x)}" ${b.cible.domaine === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label></div>`;
       }
     }
     const p = b.parametres || {};
     let params = "";
-    if (b.action === "hors_gel") params = `<label class="champ court">${this.t("temperature")}<input type="number" step="0.5" min="-10" max="40" data-e="parametres.temperature" data-n="1" value="${esc(p.temperature ?? 12)}"></label>`;
+    if (b.action === "hors_gel") params = `<label class="champ court">${esc(this.t("temperature"))}<input type="number" step="0.5" min="-10" max="40" data-e="parametres.temperature" data-n="1" value="${esc(p.temperature ?? 12)}"></label>`;
     if (b.action === "preset") {
       const presets = etat?.attributes?.preset_modes || [];
-      params = `<label class="champ">${this.t("preset")}${presets.length ? `<select data-e="parametres.preset"><option value=""></option>${presets.map((x) => `<option ${p.preset === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : `<input type="text" data-e="parametres.preset" value="${esc(p.preset || "")}">`}</label>`;
+      params = `<label class="champ">${esc(this.t("preset"))}${presets.length ? `<select data-e="parametres.preset"><option value=""></option>${presets.map((x) => `<option ${p.preset === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : `<input type="text" maxlength="60" data-e="parametres.preset" value="${esc(p.preset || "")}">`}</label>`;
     }
     if (b.action === "option") {
       const options = etat?.attributes?.options || [];
-      params = `<label class="champ">${this.t("option")}${options.length ? `<select data-e="parametres.option"><option value=""></option>${options.map((x) => `<option ${p.option === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : `<input type="text" data-e="parametres.option" value="${esc(p.option || "")}">`}</label>`;
+      params = `<label class="champ">${esc(this.t("option"))}${options.length ? `<select data-e="parametres.option"><option value=""></option>${options.map((x) => `<option ${p.option === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : `<input type="text" maxlength="120" data-e="parametres.option" value="${esc(p.option || "")}">`}</label>`;
     }
-    if (b.action === "valeur") params = `<label class="champ court">${this.t("valeur")}<input type="number" step="any" data-e="parametres.valeur" data-n="1" value="${esc(p.valeur ?? "")}"></label>`;
+    if (b.action === "valeur") params = `<label class="champ court">${esc(this.t("valeur"))}<input type="number" step="any" data-e="parametres.valeur" data-n="1" value="${esc(p.valeur ?? "")}"></label>`;
     if (b.action === "personnalisee") {
       const bloc = (cle, titre) => {
         const a = b.perso?.[cle] || {};
-        return `<h4>${titre}</h4><label class="champ">${this.t("service")}<input type="text" data-e="perso.${cle}.action" value="${esc(a.action || "")}" placeholder="switch.turn_off"></label>
-          <label class="champ">${this.t("entites_cible")}<input type="text" data-e="perso.${cle}.entity_id" data-liste="1" value="${esc((a.entity_id || []).join(", "))}"></label>
-          <label class="champ">${this.t("donnees")}<textarea class="code" rows="3" data-e="perso.${cle}.data" data-json="1">${esc(a.data && Object.keys(a.data).length ? JSON.stringify(a.data, null, 2) : "")}</textarea></label>`;
+        return `<h4>${titre}</h4><label class="champ">${esc(this.t("service"))}<input type="text" maxlength="120" data-e="perso.${cle}.action" value="${esc(a.action || "")}" placeholder="switch.turn_off"></label>
+          <label class="champ">${esc(this.t("entites_cible"))}<input type="text" maxlength="3000" data-e="perso.${cle}.entity_id" data-liste="1" value="${esc((a.entity_id || []).join(", "))}"></label>
+          <label class="champ">${esc(this.t("donnees"))}<textarea class="code" rows="3" maxlength="4000" data-e="perso.${cle}.data" data-json="1">${esc(a.data && Object.keys(a.data).length ? JSON.stringify(a.data, null, 2) : "")}</textarea></label>`;
       };
       params = bloc("depart", this.t("perso_depart")) + bloc("reprise", this.t("perso_reprise"));
     }
     const restaurable = b.action === "personnalisee" || (domaine && !NON_RESTAURABLES.has(domaine));
     return `<div class="assistant">
       <div class="entete-vue"><button class="icone-btn" data-a="retour_liste" aria-label="${esc(this.t("annuler"))}"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
-        <h2>${this.t(b.id ? "modifier_element" : "nouvel_element")}</h2></div>
+        <h2>${esc(this.t(b.id ? "modifier_element" : "nouvel_element"))}</h2></div>
       <section class="carte">
-        ${b.action !== "personnalisee" ? `<div class="champ">${this.t("cible")}<div class="seg trois">${seg}</div></div>${cible}` : ""}
-        <div class="deux"><label class="champ">${this.t("action")}<select data-e="action"><option value=""></option>${actions.map((a) => `<option value="${a}" ${b.action === a ? "selected" : ""}>${esc(this.t(`act.${a}`))}</option>`).join("")}</select></label>
-          <label class="champ">${this.t("categorie")}<select data-e="categorie">${CATEGORIES.map(([c]) => `<option value="${c}" ${b.categorie === c ? "selected" : ""}>${esc(this.t(`cat.${c}`))}</option>`).join("")}</select></label></div>
+        ${b.action !== "personnalisee" ? `<div class="champ">${esc(this.t("cible"))}<div class="seg trois">${seg}</div></div>${cible}` : ""}
+        <div class="deux"><label class="champ">${esc(this.t("action"))}<select data-e="action"><option value=""></option>${actions.map((a) => `<option value="${esc(a)}" ${b.action === a ? "selected" : ""}>${esc(this.t(`act.${a}`))}</option>`).join("")}</select></label>
+          <label class="champ">${esc(this.t("categorie"))}<select data-e="categorie">${CATEGORIES.map(([c]) => `<option value="${esc(c)}" ${b.categorie === c ? "selected" : ""}>${esc(this.t(`cat.${c}`))}</option>`).join("")}</select></label></div>
         ${params}
         ${restaurable ? this._champsReprise(b, "e") : ""}
-        <div class="deux"><label class="champ">${this.t("nom_perso")}<input type="text" maxlength="80" data-e="nom" value="${esc(b.nom || "")}"></label>
-          <label class="champ">${this.t("pause_apres")}<input type="number" min="0" max="600" data-e="pause_apres" data-n="1" value="${esc(b.pause_apres || 0)}"></label></div>
+        <div class="deux"><label class="champ">${esc(this.t("nom_perso"))}<input type="text" maxlength="80" data-e="nom" value="${esc(b.nom || "")}"></label>
+          <label class="champ">${esc(this.t("pause_apres"))}<input type="number" min="0" max="600" data-e="pause_apres" data-n="1" value="${esc(b.pause_apres || 0)}"></label></div>
       </section>
-      <div class="pied"><button class="btn" data-a="retour_liste">${this.t("annuler")}</button><button class="btn primaire" data-a="sauver">${this.t("enregistrer")}</button></div></div>`;
+      <div class="pied"><button class="btn" data-a="retour_liste">${esc(this.t("annuler"))}</button><button class="btn primaire" data-a="sauver">${esc(this.t("enregistrer"))}</button></div></div>`;
   }
 
   _champsReprise(el, attr, id = "") {
     const r = el.reprise || { mode: "retour" };
     const modes = attr === "e" ? ["aucune", "retour", ...ANTICIPEES] : ["retour", ...ANTICIPEES];
     const champs = versChamps(r.date);
-    const data = (cle) => (attr === "e" ? `data-e="reprise.${cle}"` : `data-rel="${cle}" data-id="${id}"`);
+    const data = (cle) => (attr === "e" ? `data-e="reprise.${cle}"` : `data-rel="${esc(cle)}" data-id="${esc(id)}"`);
     let valeur = "";
-    if (r.mode === "heures_avant") valeur = `<label class="champ court">${this.t("heures")}<input type="number" min="1" max="240" ${data("heures")} data-n="1" value="${esc(r.heures || 4)}"></label>`;
-    if (r.mode === "veille") valeur = `<label class="champ court">${this.t("heure")}<input type="time" ${data("heure")} value="${esc(r.heure || "06:30")}"></label>`;
-    if (r.mode === "fixe") valeur = `<div class="deux"><label class="champ">${this.t("date")}<input type="date" ${data("fdate")} value="${esc(champs.date)}"></label>
-      <label class="champ">${this.t("heure")}<input type="time" ${data("fheure")} value="${esc(champs.heure || "08:00")}"></label></div>`;
-    return `<label class="champ">${attr === "e" ? this.t("reprise") : this.t("quand_relancer")}<select ${data("mode")}>${modes.map((m) => `<option value="${m}" ${r.mode === m ? "selected" : ""}>${esc(this.t(`mode.${m}`))}</option>`).join("")}</select></label>${valeur}`;
+    if (r.mode === "heures_avant") valeur = `<label class="champ court">${esc(this.t("heures"))}<input type="number" min="1" max="240" ${data("heures")} data-n="1" value="${esc(r.heures || 4)}"></label>`;
+    if (r.mode === "veille") valeur = `<label class="champ court">${esc(this.t("heure"))}<input type="time" ${data("heure")} value="${esc(r.heure || "06:30")}"></label>`;
+    if (r.mode === "fixe") valeur = `<div class="deux"><label class="champ">${esc(this.t("date"))}<input type="date" ${data("fdate")} value="${esc(champs.date)}"></label>
+      <label class="champ">${esc(this.t("heure"))}<input type="time" ${data("fheure")} value="${esc(champs.heure || "08:00")}"></label></div>`;
+    return `<label class="champ">${esc(attr === "e" ? this.t("reprise") : this.t("quand_relancer"))}<select ${data("mode")}>${modes.map((m) => `<option value="${esc(m)}" ${r.mode === m ? "selected" : ""}>${esc(this.t(`mode.${m}`))}</option>`).join("")}</select></label>${valeur}`;
   }
 
   // ---- À relancer
@@ -354,36 +368,38 @@ class ProtocoleAbsentPanel extends HTMLElement {
     const auRetour = els.filter((e) => e.reprise?.mode === "retour" && this._restaurable(e));
     const nonRemis = els.filter((e) => e.reprise?.mode === "aucune" && this._restaurable(e));
     const candidats = [...auRetour, ...nonRemis];
-    const ligne = (e, interrupteur) => `<div class="ligne-el"><span class="ic ${this._couleur(e.categorie)}"><ha-icon icon="${this._icone(e)}"></ha-icon></span>
+    const prevues = Object.fromEntries((d.reprises || []).map((r) => [r.id, r.quand]));
+    const ligne = (e, interrupteur) => `<div class="ligne-el"><span class="ic ${esc(this._couleur(e.categorie))}"><ha-icon icon="${esc(this._icone(e))}"></ha-icon></span>
       <div class="noms"><span class="nom">${esc(e.nom_affiche)}</span><span class="sous">${esc(this._texteAction(e))}</span></div>
-      ${this._admin && interrupteur ? `<button class="sw ${e.reprise.mode === "retour" ? "on" : ""}" data-a="remis" data-id="${e.id}" role="switch" aria-checked="${e.reprise.mode === "retour"}" aria-label="${esc(this.t("remettre_retour"))}"><span></span></button>` : ""}</div>`;
-    return `${this._lectureSeule()}
-      <section class="carte"><h2>${this.t("onglet_relancer")} · ${anticipes.length}</h2><p class="sous">${this.t("relancer_desc")}</p>
+      ${this._admin && interrupteur ? `<button class="sw ${e.reprise.mode === "retour" ? "on" : ""}" data-a="remis" data-id="${esc(e.id)}" role="switch" aria-checked="${e.reprise.mode === "retour"}" aria-label="${esc(this.t("remettre_retour"))}"><span></span></button>` : ""}</div>`;
+    return `${this._lectureSeule()}${this._bandeauAbsent()}
+      <section class="carte"><h2>${esc(this.t("onglet_relancer"))} · ${anticipes.length}</h2><p class="sous">${esc(this.t("relancer_desc"))}</p>
         ${anticipes.length ? anticipes.map((e) => `<div class="relance">
-          <div class="ligne-el"><span class="ic ${this._couleur(e.categorie)}"><ha-icon icon="${this._icone(e)}"></ha-icon></span>
-            <div class="noms"><span class="nom">${esc(e.nom_affiche)}</span><span class="sous bleu">${esc(this._texteReprise(e))}</span></div>
-            ${this._admin ? `<button class="icone-btn danger" data-a="sans_relance" data-id="${e.id}" aria-label="${esc(this.t("retirer_relance"))}" title="${esc(this.t("retirer_relance"))}"><ha-icon icon="mdi:close"></ha-icon></button>` : ""}</div>
+          <div class="ligne-el"><span class="ic ${esc(this._couleur(e.categorie))}"><ha-icon icon="${esc(this._icone(e))}"></ha-icon></span>
+            <div class="noms"><span class="nom">${esc(e.nom_affiche)}</span><span class="sous bleu">${esc(this._texteReprise(e))}</span>
+              ${prevues[e.id] ? `<span class="sous">${esc(this.t("relance_prevue", { d: formatDate(this._hass, prevues[e.id]) }))}</span>` : ""}</div>
+            ${this._admin ? `<button class="icone-btn danger" data-a="sans_relance" data-id="${esc(e.id)}" aria-label="${esc(this.t("retirer_relance"))}" title="${esc(this.t("retirer_relance"))}"><ha-icon icon="mdi:close"></ha-icon></button>` : ""}</div>
           ${this._admin ? `<div class="reglage-relance">${this._champsReprise(e, "r", e.id)}</div>` : ""}</div>`).join("")
-          : `<p class="sous">${this.t("aucune_relance")}</p>`}
-        ${this._admin && candidats.length ? `<label class="champ">${this.t("ajouter_relance")}<select data-a-change="ajouter_relance"><option value="">${esc(this.t("choisir_element"))}</option>
-          ${candidats.map((e) => `<option value="${e.id}">${esc(e.nom_affiche)} · ${esc(this.t(`cat.${e.categorie}`))}</option>`).join("")}</select></label>` : ""}
+          : `<p class="sous">${esc(this.t("aucune_relance"))}</p>`}
+        ${this._admin && candidats.length ? `<label class="champ">${esc(this.t("ajouter_relance"))}<select data-a-change="ajouter_relance"><option value="">${esc(this.t("choisir_element"))}</option>
+          ${candidats.map((e) => `<option value="${esc(e.id)}">${esc(e.nom_affiche)} · ${esc(this.t(`cat.${e.categorie}`))}</option>`).join("")}</select></label>` : ""}
       </section>
-      <section class="carte"><h2>${this.t("remis_retour")} · ${auRetour.length}</h2>${auRetour.map((e) => ligne(e, true)).join("")}</section>
-      ${nonRemis.length ? `<section class="carte"><h2>${this.t("non_remis")} · ${nonRemis.length}</h2>${nonRemis.map((e) => ligne(e, true)).join("")}</section>` : ""}`;
+      <section class="carte"><h2>${esc(this.t("remis_retour"))} · ${auRetour.length}</h2>${auRetour.map((e) => ligne(e, true)).join("")}</section>
+      ${nonRemis.length ? `<section class="carte"><h2>${esc(this.t("non_remis"))} · ${nonRemis.length}</h2>${nonRemis.map((e) => ligne(e, true)).join("")}</section>` : ""}`;
   }
 
   // ---- Liaisons
   _interrupteur(cheminR, valeur, titre, desc = "") {
     return `<div class="ligne-r"><div class="noms"><span>${esc(titre)}</span>${desc ? `<span class="sous">${esc(desc)}</span>` : ""}</div>
-      <button class="sw ${valeur ? "on" : ""}" data-a="reglage" data-r="${cheminR}" data-v="${valeur ? "0" : "1"}" role="switch" aria-checked="${!!valeur}" aria-label="${esc(titre)}" ${this._admin ? "" : "disabled"}><span></span></button></div>`;
+      <button class="sw ${valeur ? "on" : ""}" data-a="reglage" data-r="${esc(cheminR)}" data-v="${esc(valeur ? "0" : "1")}" role="switch" aria-checked="${!!valeur}" aria-label="${esc(titre)}" ${this._admin ? "" : "disabled"}><span></span></button></div>`;
   }
   _choix(cheminR, valeur, options, titre) {
-    return `<label class="champ">${esc(titre)}<select data-r="${cheminR}" ${this._admin ? "" : "disabled"}>${options.map(([v, l]) => `<option value="${esc(v)}" ${String(valeur ?? "") === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+    return `<label class="champ">${esc(titre)}<select data-r="${esc(cheminR)}" ${this._admin ? "" : "disabled"}>${options.map(([v, l]) => `<option value="${esc(v)}" ${String(valeur ?? "") === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
   }
   _statutLiaison(etat) {
-    if (etat.statut === "pret") return `<span class="tag vert">${this.t("pret")}</span>`;
-    if (etat.statut === "non_configure") return `<span class="tag orange">${this.t("installe_non_configure")}</span>`;
-    return `<span class="tag">${this.t("non_installe")}</span>`;
+    if (etat.statut === "pret") return `<span class="tag vert">${esc(this.t("pret"))}</span>`;
+    if (etat.statut === "non_configure") return `<span class="tag orange">${esc(this.t("installe_non_configure"))}</span>`;
+    return `<span class="tag">${esc(this.t("non_installe"))}</span>`;
   }
 
   _vue_liaisons() {
@@ -392,25 +408,25 @@ class ProtocoleAbsentPanel extends HTMLElement {
     const e = d.liaisons_etat;
     const ls = e.simulateur, vi = e.volets_intelligents, pa = e.protocole_alarme;
     const alarmeChoisie = r.alarme.entity_id || pa.alarme || "";
-    const installer = (x) => (x.statut === "absent" ? `<a class="btn-mini" href="${esc(x.lien_hacs)}" target="_blank" rel="noreferrer">${this.t("installer_hacs")}</a>` : "");
+    const installer = (x) => (x.statut === "absent" ? `<a class="btn-mini" href="${esc(x.lien_hacs)}" target="_blank" rel="noreferrer">${esc(this.t("installer_hacs"))}</a>` : "");
     const v = d.reglages.volets;
     return `${this._lectureSeule()}<div class="grille">
-      <section class="carte"><div class="entete-vue"><h2>${this.t("simulateur")}</h2>${this._statutLiaison(ls)}</div><p class="sous">${this.t("simulateur_desc")}</p>
+      <section class="carte"><div class="entete-vue"><h2>${esc(this.t("simulateur"))}</h2>${this._statutLiaison(ls)}</div><p class="sous">${esc(this.t("simulateur_desc"))}</p>
         ${ls.statut === "pret" ? `${this._interrupteur("liaisons.simulateur.actif", r.simulateur.actif, this.t("actif"))}
           ${this._choix("liaisons.simulateur.option", r.simulateur.option, ls.options.map((o) => [o, o]), this.t("option_simulateur"))}` : installer(ls)}</section>
-      <section class="carte"><div class="entete-vue"><h2>${this.t("alarme")}</h2>${pa.statut === "pret" ? `<span class="tag vert">Protocole Alarme</span>` : ""}</div><p class="sous">${this.t("alarme_desc")}</p>
+      <section class="carte"><div class="entete-vue"><h2>${esc(this.t("alarme"))}</h2>${pa.statut === "pret" ? `<span class="tag vert">Protocole Alarme</span>` : ""}</div><p class="sous">${esc(this.t("alarme_desc"))}</p>
         ${e.alarmes.length ? `${this._interrupteur("liaisons.alarme.actif", r.alarme.actif, this.t("actif"))}
           ${this._choix("liaisons.alarme.entity_id", alarmeChoisie, e.alarmes.map((a) => [a, this._nomEntite(a)]), this.t("alarme_entite"))}
-          ${pa.alarme && pa.alarme === alarmeChoisie ? `<p class="sous">${this.t("pa_suit")}</p>` : ""}
+          ${pa.alarme && pa.alarme === alarmeChoisie ? `<p class="sous">${esc(this.t("pa_suit"))}</p>` : ""}
           <div class="deux">${this._choix("liaisons.alarme.mode", r.alarme.mode, [["armed_away", this._etatAlarme("armed_away")], ["armed_vacation", this._etatAlarme("armed_vacation")], ["armed_home", this._etatAlarme("armed_home")], ["armed_night", this._etatAlarme("armed_night")]], this.t("mode_armement"))}
-          <label class="champ">${this.t("attente")}<input type="number" min="0" max="120" data-r="liaisons.alarme.attente" data-n="1" value="${esc(r.alarme.attente)}" ${this._admin ? "" : "disabled"}></label></div>`
-          : `<p class="sous">${this.t("aucune_alarme")}</p>`}
+          <label class="champ">${esc(this.t("attente"))}<input type="number" min="0" max="120" data-r="liaisons.alarme.attente" data-n="1" value="${esc(r.alarme.attente)}" ${this._admin ? "" : "disabled"}></label></div>`
+          : `<p class="sous">${esc(this.t("aucune_alarme"))}</p>`}
         ${pa.statut === "absent" ? installer(pa) : ""}</section>
-      <section class="carte"><div class="entete-vue"><h2>${this.t("volets_intel")}</h2>${this._statutLiaison(vi)}</div><p class="sous">${this.t("volets_intel_desc")}</p>
+      <section class="carte"><div class="entete-vue"><h2>${esc(this.t("volets_intel"))}</h2>${this._statutLiaison(vi)}</div><p class="sous">${esc(this.t("volets_intel_desc"))}</p>
         ${vi.statut === "pret" ? `${this._interrupteur("liaisons.volets_intelligents.actif", r.volets_intelligents.actif, this.t("actif"))}
           ${this._choix("liaisons.volets_intelligents.scenario", r.volets_intelligents.scenario, vi.options.map((o) => [o, o]), this.t("scenario"))}
           ${this._interrupteur("liaisons.volets_intelligents.horaires", r.volets_intelligents.horaires, this.t("couper_horaires"), this.t("n_volets", { n: vi.horaires.length }))}` : installer(vi)}</section>
-      <section class="carte"><h2>${this.t("garde")}</h2><p class="sous">${this.t("garde_desc")}</p>
+      <section class="carte"><h2>${esc(this.t("garde"))}</h2><p class="sous">${esc(this.t("garde_desc"))}</p>
         ${this._interrupteur("volets.garde", v.garde, this.t("garde_actif"))}
         ${this._interrupteur("volets.respecter_utilisateur", v.respecter_utilisateur, this.t("respecter"), this.t("respecter_desc"))}
         ${this._interrupteur("volets.prevenir", v.prevenir, this.t("prevenir"))}
@@ -428,20 +444,20 @@ class ProtocoleAbsentPanel extends HTMLElement {
     const cibles = new Set(r.notifications.cibles || []);
     const nomCible = (c) => (c === "persistent_notification" ? "Home Assistant" : this._hass.states[c]?.attributes?.friendly_name || c.replace("notify.", "").replace("mobile_app_", "").replaceAll("_", " "));
     return `${this._lectureSeule()}<div class="grille">
-      <section class="carte"><h2>${this.t("retour")}</h2>
-        <label class="champ court">${this.t("heure_defaut")}<input type="time" data-r="retour.heure" value="${esc(r.retour.heure)}" ${this._admin ? "" : "disabled"}></label>
-        <p class="sous">${this.t("heure_defaut_desc")}</p>
+      <section class="carte"><h2>${esc(this.t("retour"))}</h2>
+        <label class="champ court">${esc(this.t("heure_defaut"))}<input type="time" data-r="retour.heure" value="${esc(r.retour.heure)}" ${this._admin ? "" : "disabled"}></label>
+        <p class="sous">${esc(this.t("heure_defaut_desc"))}</p>
         ${this._interrupteur("retour.resume", r.retour.resume, this.t("resume"))}</section>
-      <section class="carte"><h2>${this.t("notifications")}</h2>
+      <section class="carte"><h2>${esc(this.t("notifications"))}</h2>
         ${d.notifications.map((c) => `<label class="case"><input type="checkbox" data-cible="${esc(c)}" ${cibles.has(c) ? "checked" : ""} ${this._admin ? "" : "disabled"}><span>${esc(nomCible(c))}</span></label>`).join("")}
         ${this._interrupteur("notifications.retenir", r.notifications.retenir, this.t("retenir"), this.t("retenir_desc"))}
-        <p class="sous">${this.t("condition_conseil")}</p></section>
-      <section class="carte"><p class="sous">${this.t("barre")}</p></section></div>`;
+        <p class="sous">${esc(this.t("condition_conseil"))}</p></section>
+      <section class="carte"><p class="sous">${esc(this.t("barre"))}</p></section></div>`;
   }
 
   // ---- Entités
   _vue_entites() {
-    return `<section class="carte"><h2>${this.t("onglet_entites")}</h2>${this._d.entites.map((e) => {
+    return `<section class="carte"><h2>${esc(this.t("onglet_entites"))}</h2>${this._d.entites.map((e) => {
       const s = this._hass.states[e.entity_id];
       let etat = e.etat ?? "";
       if (s) { try { etat = this._hass.formatEntityState(s); } catch (err) { /* ancien frontend */ } }
@@ -469,7 +485,11 @@ class ProtocoleAbsentPanel extends HTMLElement {
     }
     if (a === "ignorer") { await this._envoyer("ignorer", { entites: [id] }); return; }
     if (a === "retablir") { await this._envoyer("retablir", { entites: [id] }); return; }
-    if (a === "supprimer") { await this._envoyer("supprimer", { id, ignorer: true }); return; }
+    if (a === "supprimer") {
+      const el = this._element(id);
+      await this._envoyer("supprimer", { id, ignorer: true }, el?.cible?.type === "entite" ? this.t("retire") : null);
+      return;
+    }
     if (a === "actif") { const el = this._element(id); await this._envoyer("element", { element: { ...el, actif: !el.actif } }); return; }
     if (a === "modifier") { this._brouillon = copie(this._element(id)); this._recherche = ""; this._vue = "editeur"; this._dessiner(); return; }
     if (a === "nouveau") { this._brouillon = this._nouveau(); this._recherche = ""; this._vue = "editeur"; this._dessiner(); return; }
@@ -600,10 +620,12 @@ const STYLE = `
   nav { display: flex; gap: 2px; overflow-x: auto; max-width: 980px; margin: 4px auto 0; }
   .onglet { border: 0; background: none; padding: 12px 14px; font: inherit; font-size: 14px; font-weight: 500; color: inherit; opacity: .8; border-bottom: 3px solid transparent; cursor: pointer; min-height: 48px; white-space: nowrap; }
   .onglet.on { opacity: 1; border-bottom-color: currentColor; }
+  .badge { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: #fff; color: var(--bleu); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
   main { max-width: 980px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
   .message { max-width: 948px; margin: 12px auto 0; padding: 10px 16px; border-radius: 10px; background: #e3f0fb; color: #0b4f96; font-size: 14px; }
   .message.erreur { background: #fde7e9; color: #9b1c1c; }
   .bandeau { padding: 10px 14px; border-radius: 10px; background: #e3f0fb; color: #0b4f96; font-size: 14px; }
+  .bandeau.orange { background: #fff1e0; color: #7a3a04; }
   .carte { background: var(--carte); border-radius: var(--ha-card-border-radius, 14px); border: 1px solid var(--trait); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
   .grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; align-items: start; }
   .pile { display: flex; flex-direction: column; gap: 12px; }
