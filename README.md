@@ -58,6 +58,13 @@ Copiez `custom_components/protocole_absent` dans le dossier `config/custom_compo
 
 Home Assistant 2024.12 ou plus récent est nécessaire.
 
+### Mises à jour
+
+Chaque note de version indique **Redémarrage nécessaire : oui / non**.
+
+- **Oui** (le fonctionnement change) : mettez à jour dans HACS, puis redémarrez Home Assistant.
+- **Non** (seuls le panneau ou la carte changent) : mettez à jour dans HACS, puis **Paramètres → Appareils et services → Protocole Absent → ⋮ → Recharger**. Pas de redémarrage ni de cache à vider : chaque appareil charge la nouvelle interface à la prochaine ouverture de la page. HACS peut quand même afficher « Redémarrage requis » ; vous pouvez l'ignorer.
+
 ## Premiers pas
 
 1. Ouvrez le panneau **Protocole Absent** dans la barre latérale.
@@ -207,6 +214,13 @@ If it does not show up in the search yet, add it as a custom repository: ⋮ men
 Copy `custom_components/protocole_absent` into Home Assistant's `config/custom_components/` folder, restart, then add the integration.
 
 Home Assistant 2024.12 or newer is required.
+
+### Updates
+
+Each release note says **Restart needed: yes / no**.
+
+- **Yes** (behaviour changes): update in HACS, then restart Home Assistant.
+- **No** (only the panel or the card change): update in HACS, then **Settings → Devices & services → Protocole Absent → ⋮ → Reload**. No restart and no cache to clear: each device loads the new interface the next time the page opens. HACS may still show “Restart required”; you can ignore it.
 
 ## Getting started
 

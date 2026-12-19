@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from . import websocket
-from .const import CARTE_ELEMENT, DOMAIN, FORMAT_STOCKAGE, STATIC_URL, VERSION
+from .const import CARTE_ELEMENT, DOMAIN, FORMAT_STOCKAGE, STATIC_URL
 from .moteur import Moteur
 from .panneau import async_installer_panneau, async_retirer_panneau
 from .services import async_enregistrer_services
@@ -24,18 +25,38 @@ URL_CARTE = f"{STATIC_URL}/{CARTE_ELEMENT}.js"
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.DATETIME, Platform.SENSOR, Platform.SWITCH]
 CLE_FRONTEND = f"{DOMAIN}_frontend"
+CLE_JS_SECOURS = f"{DOMAIN}_js_secours"
+DOSSIER_FRONTEND = Path(__file__).parent / "frontend"
 
 
-async def _preparer_frontend(hass: HomeAssistant) -> None:
-    """Fichiers du panneau, carte et commandes websocket (une seule fois par démarrage de HA)."""
-    if hass.data.get(CLE_FRONTEND):
-        return
-    dossier = Path(__file__).parent / "frontend"
-    await hass.http.async_register_static_paths([StaticPathConfig(STATIC_URL, str(dossier), False)])
-    await _async_enregistrer_carte(hass)
-    websocket.async_enregistrer(hass)
-    async_enregistrer_services(hass)
-    hass.data[CLE_FRONTEND] = True
+def _empreinte_frontend() -> str:
+    """Empreinte des fichiers du panneau et de la carte, lue sur le disque.
+
+    Elle sert de numéro de version dans les adresses : une mise à jour qui ne touche
+    que l'interface est prise en compte en rechargeant l'intégration, sans redémarrer
+    Home Assistant, et chaque appareil recharge la carte sans vider son cache.
+    """
+    somme = hashlib.sha256()
+    for fichier in sorted(DOSSIER_FRONTEND.glob("*.js")):
+        somme.update(fichier.name.encode())
+        somme.update(fichier.read_bytes())
+    return somme.hexdigest()[:12]
+
+
+async def _preparer_frontend(hass: HomeAssistant) -> str:
+    """Fichiers du panneau, carte et commandes websocket ; renvoie l'empreinte de l'interface.
+
+    Les chemins, commandes et services ne s'enregistrent qu'une fois par démarrage ;
+    la ressource de la carte est mise à jour à chaque chargement de l'intégration.
+    """
+    empreinte = await hass.async_add_executor_job(_empreinte_frontend)
+    if not hass.data.get(CLE_FRONTEND):
+        await hass.http.async_register_static_paths([StaticPathConfig(STATIC_URL, str(DOSSIER_FRONTEND), False)])
+        websocket.async_enregistrer(hass)
+        async_enregistrer_services(hass)
+        hass.data[CLE_FRONTEND] = True
+    await _async_enregistrer_carte(hass, empreinte)
+    return empreinte
 
 
 def _ressources(hass: HomeAssistant):
@@ -47,17 +68,24 @@ def _ressources(hass: HomeAssistant):
     return ressources
 
 
-async def _async_enregistrer_carte(hass: HomeAssistant) -> None:
+def _js_secours(hass: HomeAssistant, url: str) -> None:
+    """Carte chargée sur toutes les pages (ressources non modifiables), une seule fois par démarrage."""
+    if not hass.data.get(CLE_JS_SECOURS):
+        add_extra_js_url(hass, url)
+        hass.data[CLE_JS_SECOURS] = True
+
+
+async def _async_enregistrer_carte(hass: HomeAssistant, empreinte: str) -> None:
     """Déclare la carte comme ressource Lovelace, pour qu'elle apparaisse dans la liste des cartes.
 
-    La ressource est créée une fois, puis son adresse change à chaque version pour que
-    navigateurs et application mobile rechargent la carte. En mode YAML (ressources non
+    La ressource est créée une fois, puis son adresse change dès que les fichiers changent pour
+    que navigateurs et application mobile rechargent la carte. En mode YAML (ressources non
     modifiables), la carte est chargée sur toutes les pages.
     """
-    url = f"{URL_CARTE}?v={VERSION}"
+    url = f"{URL_CARTE}?v={empreinte}"
     ressources = _ressources(hass)
     if ressources is None:
-        add_extra_js_url(hass, url)
+        _js_secours(hass, url)
         return
     try:
         if not getattr(ressources, "loaded", True):
@@ -74,7 +102,7 @@ async def _async_enregistrer_carte(hass: HomeAssistant) -> None:
             await ressources.async_delete_item(doublon["id"])
     except Exception:  # noqa: BLE001 — la carte ne doit jamais empêcher l'intégration de démarrer
         _LOGGER.exception("Ressource Lovelace impossible à créer : carte chargée sur toutes les pages")
-        add_extra_js_url(hass, url)
+        _js_secours(hass, url)
 
 
 async def _async_retirer_carte(hass: HomeAssistant) -> None:
@@ -90,11 +118,11 @@ async def _async_retirer_carte(hass: HomeAssistant) -> None:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    await _preparer_frontend(hass)
+    empreinte = await _preparer_frontend(hass)
     moteur = Moteur(hass, entry)
     await moteur.async_demarrer()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = moteur
-    await async_installer_panneau(hass, entry)
+    await async_installer_panneau(hass, entry, empreinte)
     entry.async_on_unload(entry.add_update_listener(_options_modifiees))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
