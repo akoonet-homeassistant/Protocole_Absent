@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "protocole_absent"
-VERSION = "2026.12.3"
+VERSION = "2026.12.4"
 NOM_APPAREIL = "Protocole Absent"
 
 PANEL_URL = "protocole-absent"

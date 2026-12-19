@@ -94,6 +94,22 @@ export const TEXTES = {
     commencer: "Commencer", commencer_desc: "Aucun élément à couper pour l'instant. L'analyse de la maison propose une liste à valider.",
     bandeau_absent: "Vous êtes absent : les changements de la liste s'appliqueront au prochain départ.",
     retire: "Retiré. Vous le retrouverez dans « Ignorés ».", tout_ajouter_court: "Tout ajouter",
+    onglet_absence: "Absence", onglet_maison: "Maison",
+    je_rentre: "Je rentre…", dans_3j: "Dans 3 jours", dans_1s: "Dans 1 semaine", dans_2s: "Dans 2 semaines", autre_date: "Autre date",
+    resume_retour: "Retour {d}", depart_maintenant: "départ maintenant", depart_court: "départ {d}",
+    programmer_lien: "Programmer le départ", partir_maintenant_lien: "Partir maintenant",
+    votre_sejour: "Votre séjour", f_maintenant: "Maintenant", f_coupe: "{n} élément(s) coupé(s)",
+    f_volets: "volets fermés", f_alarme: "alarme armée", f_sim: "simulation de présence",
+    f_relance: "{l} relancé(s)", f_retour: "Retour, tout est remis", f_fait: "fait",
+    partir_n: "Partir · {n} jour(s)", partir_court: "Partir", programmer_n: "Programmer · départ {d}",
+    confirmer_depart: "Confirmer le départ ?", changer_retour: "Changer la date de retour", maj: "Mettre à jour",
+    pret_n: "Prêt · {n} élément(s)", etape: "{n} · {d}",
+    nouveaux_trouves: "{n} appareil(s) trouvé(s) à valider", voir: "Voir", ajouter_element: "Ajouter un élément",
+    au_depart: "Au départ", il_repart: "Il repart", ne_pas_toucher: "Ne pas toucher", reste_coupe: "Reste coupé",
+    au_retour: "Au retour", h_avant: "{h} h avant", la_veille: "La veille", date_fixe_court: "Date fixe",
+    plus_options: "Plus d'options", moins_options: "Moins d'options", retirer_liste: "Retirer de la liste", termine: "Terminé",
+    sec_liaisons: "Intégrations liées", sec_retour: "Retour et résumé",
+    categorie_tout: "Tout couper dans {c}", qui: "Qu'est-ce qui est coupé ?", jours_court: "jours", reste_eteint: "Reste éteint", reste_ferme: "Reste fermé", reste_pause: "Reste en pause",
     relance_prevue: "Prévu le {d}",
     aller_plus_loin: "Pour aller plus loin", aller_plus_loin_desc: "Protocole Absent fonctionne seul. Ces intégrations du même auteur le complètent.",
     ls_court: "Simule une présence pendant l'absence", pa_court: "Actions à l'armement : fenêtres, garage…", vi_court: "Volets en scénario absence",
@@ -186,6 +202,22 @@ export const TEXTES = {
     commencer: "Get started", commencer_desc: "Nothing to pause yet. The home analysis suggests a list to confirm.",
     bandeau_absent: "You are away: changes to the list will apply to the next departure.",
     retire: "Removed. You will find it under “Ignored”.", tout_ajouter_court: "Add all",
+    onglet_absence: "Away", onglet_maison: "Home",
+    je_rentre: "I'm back…", dans_3j: "In 3 days", dans_1s: "In 1 week", dans_2s: "In 2 weeks", autre_date: "Other date",
+    resume_retour: "Back {d}", depart_maintenant: "leaving now", depart_court: "leaving {d}",
+    programmer_lien: "Schedule the departure", partir_maintenant_lien: "Leave now",
+    votre_sejour: "Your stay", f_maintenant: "Now", f_coupe: "{n} item(s) paused",
+    f_volets: "shutters closed", f_alarme: "alarm armed", f_sim: "presence simulation",
+    f_relance: "{l} restarted", f_retour: "Return, everything restored", f_fait: "done",
+    partir_n: "Leave · {n} day(s)", partir_court: "Leave", programmer_n: "Schedule · leaving {d}",
+    confirmer_depart: "Confirm departure?", changer_retour: "Change the return date", maj: "Update",
+    pret_n: "Ready · {n} item(s)", etape: "{n} · {d}",
+    nouveaux_trouves: "{n} device(s) found to confirm", voir: "Show", ajouter_element: "Add an item",
+    au_depart: "On departure", il_repart: "It restarts", ne_pas_toucher: "Leave as is", reste_coupe: "Stays off",
+    au_retour: "On return", h_avant: "{h} h before", la_veille: "Day before", date_fixe_court: "Fixed date",
+    plus_options: "More options", moins_options: "Fewer options", retirer_liste: "Remove from the list", termine: "Done",
+    sec_liaisons: "Linked integrations", sec_retour: "Return and summary",
+    categorie_tout: "Pause everything in {c}", qui: "What is paused?", jours_court: "days", reste_eteint: "Stays off", reste_ferme: "Stays closed", reste_pause: "Stays paused",
     relance_prevue: "Planned on {d}",
     aller_plus_loin: "Go further", aller_plus_loin_desc: "Protocole Absent works on its own. These integrations by the same author complete it.",
     ls_court: "Simulates presence while away", pa_court: "Actions on arming: windows, garage…", vi_court: "Shutters in away scenario",
@@ -248,3 +280,55 @@ export function texteErreur(hass, err) {
   const t = traduire(hass, cle);
   return t === cle ? String(err?.message || err) : t;
 }
+
+// Couleurs reprises du thème de Home Assistant (clair et sombre)
+export const THEME = `
+  --pa-bleu: var(--primary-color, #03a9f4); --pa-rouge: var(--error-color, #db4437); --pa-orange: var(--warning-color, #ffa600);
+  --pa-vert: var(--success-color, #43a047); --pa-carte: var(--card-background-color, #fff); --pa-fond: var(--primary-background-color, #f4f5f7);
+  --pa-texte: var(--primary-text-color, #1c1c1e); --pa-gris: var(--secondary-text-color, #5f6368); --pa-trait: var(--divider-color, #e3e6ea);
+  --pa-doux: var(--secondary-background-color, #eef0f3);
+  --pa-teinte-bleu: color-mix(in srgb, var(--pa-bleu) 14%, transparent); --pa-teinte-rouge: color-mix(in srgb, var(--pa-rouge) 14%, transparent);
+  --pa-teinte-orange: color-mix(in srgb, var(--pa-orange) 18%, transparent); --pa-teinte-vert: color-mix(in srgb, var(--pa-vert) 16%, transparent);
+`;
+
+// Frise du séjour : départ, reprises regroupées par heure, retour
+export function frise(hass, d, reprises, retourIso, departIso) {
+  const t = (cle, vars) => traduire(hass, cle, vars);
+  const s = d.session;
+  const enCours = ["absent", "reveil"].includes(s.statut);
+  const items = [];
+  const extras = [];
+  if (d.liaisons?.volets_intelligents || d.categories?.volets) extras.push(t("f_volets"));
+  if (d.liaisons?.alarme) extras.push(t("f_alarme"));
+  if (d.liaisons?.simulateur) extras.push(t("f_sim"));
+  const n = enCours ? s.coupes.length : d.n_elements;
+  items.push({
+    quand: enCours ? s.debut : departIso, titre: enCours || departIso ? null : t("f_maintenant"),
+    texte: [t("f_coupe", { n }), ...extras].join(", "), couleur: "rouge", fait: enCours,
+  });
+  const groupes = new Map();
+  for (const r of [...(enCours ? (s.faites || []).map((f) => ({ ...f, fait: true })) : []), ...(reprises || [])]) {
+    const cle = `${r.quand}|${r.categorie}|${r.fait ? 1 : 0}`;
+    if (!groupes.has(cle)) groupes.set(cle, { ...r, noms: [] });
+    groupes.get(cle).noms.push(r.nom);
+  }
+  for (const g of groupes.values()) {
+    const libelle = g.noms.length > 2 ? `${t(`cat.${g.categorie}`)} (${g.noms.length})` : g.noms.join(", ");
+    items.push({ quand: g.quand, texte: t("f_relance", { l: libelle }), couleur: "orange", fait: !!g.fait });
+  }
+  items.push({ quand: retourIso, texte: t("f_retour"), couleur: "vert", fait: false });
+  const cle = (i) => (i.titre ? -Infinity : new Date(i.quand || 0).getTime());
+  items.sort((a, b) => cle(a) - cle(b));
+  return `<ol class="frise">${items.map((i) => `<li class="${i.fait ? "fait" : ""}"><span class="point ${esc(i.couleur)}"></span>
+    <b>${esc(i.titre || formatDate(hass, i.quand))}</b><span>${esc(i.texte)}${i.fait ? ` · ${esc(t("f_fait"))}` : ""}</span></li>`).join("")}</ol>`;
+}
+
+export const STYLE_FRISE = `
+  .frise { list-style: none; margin: 0; padding: 0 0 0 18px; position: relative; display: flex; flex-direction: column; gap: 8px; }
+  .frise::before { content: ""; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 2px; background: var(--pa-trait); }
+  .frise li { position: relative; display: flex; flex-direction: column; font-size: 13px; line-height: 1.4; color: var(--pa-texte); }
+  .frise li b { font-weight: 500; } .frise li span { color: var(--pa-gris); }
+  .frise li.fait { opacity: .55; }
+  .frise .point { position: absolute; left: -18px; top: 4px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--pa-carte); }
+  .point.rouge { background: var(--pa-rouge); } .point.orange { background: var(--pa-orange); } .point.vert { background: var(--pa-vert); }
+`;

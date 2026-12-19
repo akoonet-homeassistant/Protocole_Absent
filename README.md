@@ -61,31 +61,24 @@ Home Assistant 2024.12 ou plus récent est nécessaire.
 ## Premiers pas
 
 1. Ouvrez le panneau **Protocole Absent** dans la barre latérale.
-2. Touchez **Commencer** : l'onglet **À couper** s'ouvre avec ce que l'analyse propose. Touchez **Tout ajouter**, ou ajoutez et ignorez élément par élément.
-3. Onglet **À relancer** : vérifiez ce qui repart avant votre retour.
-4. Onglet **Liaisons** : choisissez l'alarme à armer, le mode de Lights Simulator et le scénario de volets_intelligents. S'il en manque une, l'encart **Pour aller plus loin** de l'onglet Départ propose de l'**installer** avec HACS / Marketplace ou de la **configurer** (la croix le masque).
-5. Le jour du départ : onglet **Départ** (ou la carte), choisissez la date de retour (ou touchez 3 jours, 1 semaine, 2 semaines) et **Activez le mode absent**. Le bouton demande une confirmation.
+2. Touchez **Commencer** : l'onglet **Maison** s'ouvre avec ce que l'analyse a trouvé. Touchez **Tout ajouter**, ou ajoutez et ignorez appareil par appareil.
+3. Touchez un élément pour choisir ce qu'il fait au départ et quand il repart (au retour, quelques heures avant, la veille, à une date fixe, ou jamais).
+4. Onglet **Réglages** : alarme à armer, mode de Lights Simulator, scénario de volets_intelligents, garde-fou des volets, notifications. S'il manque une intégration liée, l'encart **Pour aller plus loin** propose de l'**installer** avec HACS / Marketplace ou de la **configurer**.
+5. Le jour du départ, onglet **Absence** (ou la carte) : choisissez quand vous rentrez (3 jours, 1 semaine, 2 semaines ou une autre date), vérifiez la frise du séjour, puis **Partir**. Le bouton demande une confirmation.
 
 ## Le panneau
 
-| Départ | À couper | À relancer |
+| Absence | Maison | Régler un élément |
 |:---:|:---:|:---:|
-| ![Départ](docs/screenshots/depart.png) | ![À couper](docs/screenshots/couper.png) | ![À relancer](docs/screenshots/relancer.png) |
+| ![Absence](docs/screenshots/absence.png) | ![Maison](docs/screenshots/maison.png) | ![Élément](docs/screenshots/fiche.png) |
 
-| Pendant l'absence | Liaisons | Modifier un élément |
+| Pendant l'absence | Réglages | Thème sombre |
 |:---:|:---:|:---:|
-| ![Absent](docs/screenshots/depart_absent.png) | ![Liaisons](docs/screenshots/liaisons.png) | ![Éditeur](docs/screenshots/editeur.png) |
+| ![Absent](docs/screenshots/absence_absent.png) | ![Réglages](docs/screenshots/reglages.png) | ![Sombre](docs/screenshots/sombre_absence.png) |
 
-| Pour aller plus loin |
-|:---:|
-| ![Intégrations liées](docs/screenshots/encart.png) |
-
-- **Départ** : partir maintenant ou programmer le départ, date et heure de retour, reprises calculées, résumé de ce qui va se passer, journal et dernier séjour.
-- **À couper** : propositions à valider, liste classée par catégorie (interrupteur pour désactiver un élément sans le retirer), éléments ignorés.
-- **À relancer** : quand chaque élément repart (au retour, X heures avant, la veille à HH:MM, date fixe), et ce qui est remis ou non au retour.
-- **Liaisons** : Lights Simulator, alarme, volets_intelligents et garde-fou des volets.
-- **Réglages** : heure de retour proposée, résumé du séjour, destinataires des notifications, messages retenus.
-- **Entités** : les entités créées par l'intégration.
+- **Absence** : quand vous rentrez, départ maintenant ou programmé, résumé de ce qui sera coupé, **frise du séjour** (départ, reprises, retour), puis Partir. Pendant l'absence : compte à rebours, avancement du séjour, volets refermés, messages retenus, garde-fou, changement de date et « Je suis rentré ». Dernier séjour et journal.
+- **Maison** : ce qui est coupé, classé par catégorie, avec un interrupteur par catégorie. Chaque élément affiche son action et sa reprise ; un toucher ouvre son réglage. Les appareils trouvés par l'analyse attendent votre validation en haut de la liste.
+- **Réglages** : intégrations liées, garde-fou des volets, retour et résumé, notifications, entités.
 
 Chaque élément a une action au départ :
 
@@ -93,12 +86,14 @@ Chaque élément a une action au départ :
 |---|---|
 | Lumière, interrupteur, prise, ventilateur, média | Éteindre |
 | Automatisation | Mettre en pause |
-| Thermostat (`climate`) | Hors-gel (température), préréglage, éteindre |
+| Thermostat (`climate`) | Hors-gel (température, seulement s'il chauffe), préréglage, éteindre |
 | Chauffe-eau (`water_heater`) | Mode absence, éteindre |
 | Volet (`cover`) | Fermer |
 | Liste (`select`), nombre (`number`) | Choisir une option, régler une valeur |
 | Script, scène | Lancer |
 | Tout (administrateurs) | Action personnalisée : un service au départ, un autre à la reprise |
+
+« Ne pas toucher » garde un élément dans la liste sans le couper.
 
 Tout le monde peut consulter le panneau, partir, prolonger et revenir. La liste et les réglages sont réservés aux administrateurs.
 
@@ -115,7 +110,7 @@ name: Absent   # facultatif
 |:---:|:---:|:---:|
 | ![Cartes](docs/screenshots/cartes.png) | ![Fenêtre](docs/screenshots/carte_fenetre.png) | ![Fenêtre absent](docs/screenshots/carte_fenetre_absent.png) |
 
-Pendant l'absence, la carte permet de changer la date de retour, de couper le garde-fou des volets (si quelqu'un passe à la maison) et de revenir plus tôt.
+Au repos, la carte indique combien d'éléments sont prêts à être coupés. Pendant l'absence, elle affiche le compte à rebours, l'avancement du séjour et la prochaine étape ; sa fenêtre permet de changer la date de retour, de couper le garde-fou des volets (si quelqu'un passe à la maison) et de revenir plus tôt.
 
 ## Entités
 
@@ -216,32 +211,31 @@ Home Assistant 2024.12 or newer is required.
 ## Getting started
 
 1. Open the **Protocole Absent** panel in the sidebar.
-2. Tap **Get started**: the **To pause** tab opens with what the analysis suggests. Tap **Add all**, or add and ignore item by item.
-3. **To restart** tab: check what restarts before you come back.
-4. **Links** tab: choose the alarm to arm, the Lights Simulator mode and the volets_intelligents scenario. If one is missing, the **Go further** box on the Departure tab offers to **install** it with HACS / Marketplace or to **configure** it (the cross hides it).
-5. On departure day: **Departure** tab (or the card), choose the return date (or tap 3 days, 1 week, 2 weeks) and **Turn on away mode**. The button asks for confirmation.
+2. Tap **Get started**: the **Home** tab opens with what the analysis found. Tap **Add all**, or add and ignore device by device.
+3. Tap an item to choose what it does on departure and when it restarts (on return, a few hours before, the day before, at a fixed date, or never).
+4. **Settings** tab: alarm to arm, Lights Simulator mode, volets_intelligents scenario, shutter guard, notifications. If a linked integration is missing, the **Go further** box offers to **install** it with HACS / Marketplace or to **configure** it.
+5. On departure day, **Away** tab (or the card): choose when you come back (3 days, 1 week, 2 weeks or another date), check the stay timeline, then **Leave**. The button asks for confirmation.
 
 ## Panel
 
-The screenshots above show each tab (French interface; the panel follows your Home Assistant language).
+The screenshots above show each tab (French interface; the panel follows your Home Assistant language and theme, light or dark).
 
-- **Departure**: leave now or schedule the departure, return date and time, calculated restarts, summary of what will happen, log and last stay.
-- **To pause**: suggestions to confirm, list by category (switch to disable an item without removing it), ignored items.
-- **To restart**: when each item restarts (on return, X hours before, the day before at HH:MM, fixed date), and what is restored on return or not.
-- **Links**: Lights Simulator, alarm, volets_intelligents and shutter guard.
-- **Settings**: suggested return time, stay summary, notification recipients, held messages.
-- **Entities**: entities created by the integration.
+- **Away**: when you come back, leave now or schedule the departure, summary of what will be paused, **stay timeline** (departure, restarts, return), then Leave. While away: countdown, stay progress, shutters closed again, held messages, shutter guard, date change and “I'm home”. Last stay and log.
+- **Home**: what is paused, by category, with a switch per category. Each item shows its action and restart; a tap opens its settings. Devices found by the analysis wait for your confirmation at the top of the list.
+- **Settings**: linked integrations, shutter guard, return and summary, notifications, entities.
 
 | Entity type | Possible actions |
 |---|---|
 | Light, switch, plug, fan, media | Turn off |
 | Automation | Pause |
-| Thermostat (`climate`) | Frost protection (temperature), preset, turn off |
+| Thermostat (`climate`) | Frost protection (temperature, only if heating), preset, turn off |
 | Water heater (`water_heater`) | Away mode, turn off |
 | Cover (`cover`) | Close |
 | Select (`select`), number (`number`) | Select an option, set a value |
 | Script, scene | Run |
 | Anything (administrators) | Custom action: one service on departure, another on restart |
+
+“Leave as is” keeps an item in the list without pausing it.
 
 Everyone can view the panel, leave, extend and come back. The list and settings are reserved for administrators.
 
@@ -254,7 +248,7 @@ type: custom:protocole-absent-card
 name: Away   # optional
 ```
 
-While away, the card lets you change the return date, turn off the shutter guard (if someone visits the house) and come back early.
+At rest, the card shows how many items are ready to be paused. While away, it shows the countdown, the stay progress and the next step; its dialog lets you change the return date, turn off the shutter guard (if someone visits the house) and come back early.
 
 ## Entities
 

@@ -18,7 +18,7 @@ from homeassistant.util import dt as dt_util
 
 from . import elements as E
 from . import liaisons as L
-from .const import ACTIONS_PAR_DOMAINE, DOMAIN, ELEMENTS_MAX, VERSION
+from .const import ACTIONS_PAR_DOMAINE, CATEGORIES, DOMAIN, ELEMENTS_MAX, VERSION
 from .moteur import AbsenceInvalide, Moteur
 
 RE_HEURE = r"^([01]\d|2[0-3]):[0-5]\d$"
@@ -136,11 +136,20 @@ def _session_publique(moteur: Moteur) -> dict:
         "alarme": s["alarme"][:20],
         "messages": s["messages"][-20:],
         "n_messages": len(s["messages"]),
+        "faites": sorted(
+            (
+                {"nom": E.nom_cible(moteur.hass, s["plan"][i]), "categorie": s["plan"][i]["categorie"], "quand": s["reprises_quand"].get(i)}
+                for i in s["reprises_faites"] if i in s["plan"]
+            ),
+            key=lambda r: r["quand"] or "",
+        ),
     }
 
 
 def _carte(hass: HomeAssistant, moteur: Moteur) -> dict:
     actifs = [e for e in moteur.elements if e.get("actif", True)]
+    if moteur.en_conges:  # pendant l'absence : ce qui a vraiment été coupé
+        actifs = [moteur.session["plan"][i] for i in moteur.session["coupes"] if i in moteur.session["plan"]]
     categories: dict[str, int] = {}
     for e in actifs:
         categories[e["categorie"]] = categories.get(e["categorie"], 0) + 1
@@ -166,7 +175,7 @@ def _carte(hass: HomeAssistant, moteur: Moteur) -> dict:
 def async_enregistrer(hass: HomeAssistant) -> None:
     for commande in (
         ws_etat, ws_carte, ws_apercu, ws_activer, ws_revenir, ws_prolonger, ws_annuler, ws_garde,
-        ws_element, ws_supprimer, ws_ajouter, ws_ignorer, ws_retablir, ws_reglages, ws_analyser, ws_vider,
+        ws_element, ws_categorie, ws_supprimer, ws_ajouter, ws_ignorer, ws_retablir, ws_reglages, ws_analyser, ws_vider,
     ):
         websocket_api.async_register_command(hass, commande)
 
@@ -302,6 +311,15 @@ async def ws_garde(hass, connection, msg, moteur: Moteur) -> None:
 async def ws_element(hass, connection, msg, moteur: Moteur) -> None:
     element = moteur.enregistrer_element(msg["element"], connection.user.is_admin)
     connection.send_result(msg["id"], {"id": element["id"]})
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/categorie", vol.Required("categorie"): vol.In(CATEGORIES), vol.Required("actif"): bool}
+)
+@websocket_api.async_response
+@_commande(admin=True)
+async def ws_categorie(hass, connection, msg, moteur: Moteur) -> None:
+    connection.send_result(msg["id"], {"modifies": moteur.activer_categorie(msg["categorie"], msg["actif"])})
 
 
 @websocket_api.websocket_command(

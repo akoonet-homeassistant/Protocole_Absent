@@ -1,29 +1,29 @@
-// Protocole Absent — panneau latéral : départ, à couper, à relancer, liaisons, réglages, entités.
+// Protocole Absent — panneau latéral : Absence, Maison, Réglages.
 
 const VERSION_URL = new URL(import.meta.url).search;
-const { CATEGORIES, esc, traduire, formatDate, texteErreur, versChamps, depuisChamps } = await import(`./i18n.js${VERSION_URL}`);
+const { CATEGORIES, THEME, esc, traduire, formatDate, texteErreur, versChamps, depuisChamps } = await import(`./i18n.js${VERSION_URL}`);
 await import(`./protocole-absent-depart.js${VERSION_URL}`);
 
 const DOMAINE = "protocole_absent";
-const ONGLETS = ["depart", "couper", "relancer", "liaisons", "reglages", "entites"];
+const ONGLETS = [["absence", "mdi:bag-suitcase-outline"], ["maison", "mdi:home-outline"], ["reglages", "mdi:cog-outline"]];
 const ANTICIPEES = ["heures_avant", "veille", "fixe"];
 const NON_RESTAURABLES = new Set(["script", "scene"]);
-const ICONES_DOMAINE = {
-  light: "mdi:lightbulb", switch: "mdi:toggle-switch", input_boolean: "mdi:toggle-switch-outline", fan: "mdi:fan",
-  humidifier: "mdi:air-humidifier", siren: "mdi:bullhorn", media_player: "mdi:cast", automation: "mdi:robot",
-  climate: "mdi:thermostat", water_heater: "mdi:water-boiler", cover: "mdi:window-shutter", select: "mdi:format-list-bulleted",
-  input_select: "mdi:format-list-bulleted", number: "mdi:numeric", input_number: "mdi:numeric", script: "mdi:script-text", scene: "mdi:palette",
-};
 const STATUT_PASTILLE = { inactif: "", programme: "orange", absent: "rouge", reveil: "rouge" };
 const J_ICONES = {
   depart: "mdi:airplane-takeoff", retour: "mdi:home-import-outline", reprise: "mdi:restart", erreur: "mdi:alert-circle-outline",
   volet_referme: "mdi:window-shutter-alert", prolonge: "mdi:calendar-edit", alarme: "mdi:alarm-light", message: "mdi:email-outline",
   programme: "mdi:calendar-clock", annule: "mdi:calendar-remove",
 };
+const ICONES_DOMAINE = {
+  light: "mdi:lightbulb-outline", switch: "mdi:power-socket-fr", input_boolean: "mdi:toggle-switch-outline", fan: "mdi:fan",
+  humidifier: "mdi:air-humidifier", siren: "mdi:bullhorn", media_player: "mdi:television", automation: "mdi:robot-outline",
+  climate: "mdi:thermostat", water_heater: "mdi:water-boiler", cover: "mdi:window-shutter", select: "mdi:format-list-bulleted",
+  input_select: "mdi:format-list-bulleted", number: "mdi:numeric", input_number: "mdi:numeric", script: "mdi:script-text-outline", scene: "mdi:palette-outline",
+};
 
-function copie(o) { return JSON.parse(JSON.stringify(o)); }
-function chemin(cheminTexte, valeur) {
-  const cles = cheminTexte.split(".");
+const copie = (o) => JSON.parse(JSON.stringify(o));
+function chemin(texte, valeur) {
+  const cles = texte.split(".");
   const racine = {};
   let o = racine;
   cles.forEach((c, i) => { o[c] = i === cles.length - 1 ? valeur : {}; o = o[c]; });
@@ -34,11 +34,11 @@ class ProtocoleAbsentPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._onglet = "depart";
-    this._vue = "liste";
-    this._brouillon = null;
-    this._recherche = "";
+    this._onglet = "absence";
     this._ouverts = new Set();
+    this._fiche = null; // élément ouvert dans le panneau du bas
+    this._recherche = "";
+    this._voirProps = false;
     this._message = null;
     this._d = null;
     for (const nom of ["hass", "narrow", "panel"]) {
@@ -54,11 +54,10 @@ class ProtocoleAbsentPanel extends HTMLElement {
     const premier = !this._hass;
     this._hass = hass;
     if (this._depart) this._depart.hass = hass;
-    // Rechargement quand l'intégration change d'état (départ, reprise, retour…), sans attendre la minuterie
     const cle = ["sensor.protocole_absent_statut", "sensor.protocole_absent_elements_coupes", "sensor.protocole_absent_messages_retenus"]
       .map((e) => hass.states[e]?.last_updated || "").join("|");
     if (premier) { this._cle = cle; this._charger(); }
-    else if (cle !== this._cle) { this._cle = cle; if (this._vue === "liste") this._charger(true); }
+    else if (cle !== this._cle) { this._cle = cle; if (!this._fiche) this._charger(true); }
   }
   set narrow(v) { this._narrow = v; }
   set panel(v) { this._panel = v; }
@@ -68,18 +67,23 @@ class ProtocoleAbsentPanel extends HTMLElement {
       this.shadowRoot.addEventListener("click", (e) => this._clic(e));
       this.shadowRoot.addEventListener("change", (e) => this._changement(e));
       this.shadowRoot.addEventListener("input", (e) => this._saisie(e));
+      this.shadowRoot.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && this._fiche) { this._fiche = null; this._dessiner(); }
+        if ((e.key === "Enter" || e.key === " ") && e.target.getAttribute?.("role") === "button" && e.target.tagName !== "BUTTON") { e.preventDefault(); e.target.click(); }
+      });
       this.shadowRoot.addEventListener("pa-maj", () => this._charger(true));
       this.shadowRoot.addEventListener("pa-preparer", () => {
-        this._onglet = "couper";
+        this._onglet = "maison";
+        this._voirProps = true;
         this._dessiner();
-        if (this._admin && !(this._d?.propositions || []).length) this._envoyer("analyser", {});
+        if (this._admin) this._envoyer("analyser", {});
       });
       this._ecoute = true;
     }
-    this._minuterie = setInterval(() => { if (!document.hidden && this._vue === "liste") this._charger(true); }, 60000);
+    this._minuterie = setInterval(() => { if (!document.hidden && !this._fiche) this._charger(true); }, 60000);
     this._dessiner();
   }
-  disconnectedCallback() { clearInterval(this._minuterie); clearTimeout(this._minuterieMessage); }
+  disconnectedCallback() { clearInterval(this._minuterie); clearTimeout(this._minuterieMessage); clearTimeout(this._minuterieRecherche); }
 
   t(cle, vars) { return traduire(this._hass, cle, vars); }
   _ws(type, extra = {}) { return this._hass.callWS({ type: `${DOMAINE}/${type}`, ...extra }); }
@@ -103,7 +107,7 @@ class ProtocoleAbsentPanel extends HTMLElement {
     this._message = { texte, erreur };
     this._dessiner();
     clearTimeout(this._minuterieMessage);
-    this._minuterieMessage = setTimeout(() => { this._message = null; this._dessiner(); }, erreur ? 7000 : 3000);
+    this._minuterieMessage = setTimeout(() => { this._message = null; this._dessiner(); }, erreur ? 7000 : 2500);
   }
 
   async _envoyer(type, extra, messageOk) {
@@ -111,7 +115,7 @@ class ProtocoleAbsentPanel extends HTMLElement {
       const r = await this._ws(type, extra);
       await this._charger(true);
       if (messageOk) this._annoncer(typeof messageOk === "function" ? messageOk(r) : messageOk);
-      return r;
+      return r ?? {};
     } catch (err) {
       this._annoncer(texteErreur(this._hass, err), true);
       return null;
@@ -123,371 +127,357 @@ class ProtocoleAbsentPanel extends HTMLElement {
   _nomEntite(id) { return this._hass?.states?.[id]?.attributes?.friendly_name || id; }
   _texteAction(el) {
     const p = el.parametres || {};
-    let t = this.t(`act.${el.action}`);
-    if (el.action === "hors_gel") t += ` ${p.temperature ?? 12} °C`;
-    if (el.action === "preset") t += ` : ${p.preset}`;
-    if (el.action === "option") t += ` : ${p.option}`;
-    if (el.action === "valeur") t += ` : ${p.valeur}`;
-    return t;
+    if (el.action === "hors_gel") return `${this.t("act.hors_gel")} ${p.temperature ?? 12}°`;
+    if (el.action === "preset") return p.preset || this.t("act.preset");
+    if (el.action === "option") return p.option || this.t("act.option");
+    if (el.action === "valeur") return `${this.t("valeur")} ${p.valeur ?? ""}`;
+    return this.t(`act.${el.action}`);
   }
   _texteReprise(el) {
     const r = el.reprise || { mode: "retour" };
-    if (r.mode === "heures_avant") return this.t("rep.heures_avant", { h: r.heures || 4 });
-    if (r.mode === "veille") return this.t("rep.veille", { h: r.heure || "06:30" });
-    if (r.mode === "fixe") return this.t("rep.fixe", { d: formatDate(this._hass, r.date) });
-    return this.t(`rep.${r.mode}`);
+    if (r.mode === "heures_avant") return this.t("h_avant", { h: r.heures || 4 });
+    if (r.mode === "veille") return `${this.t("la_veille")} ${r.heure || "06:30"}`;
+    if (r.mode === "fixe") return formatDate(this._hass, r.date);
+    if (r.mode === "aucune") return this.t({ eteindre: "reste_eteint", fermer: "reste_ferme", pause: "reste_pause" }[el.action] || "reste_coupe");
+    return this.t("au_retour");
   }
-  _icone(el) {
-    const cat = CATEGORIES.find(([c]) => c === el.categorie);
-    return ICONES_DOMAINE[el.domaine] || (cat ? cat[1] : "mdi:shape-outline");
-  }
-  _couleur(categorie) { return (CATEGORIES.find(([c]) => c === categorie) || [])[2] || "gris"; }
-  _restaurable(el) {
-    if (el.action === "personnalisee") return !!el.perso?.reprise;
-    return !NON_RESTAURABLES.has(el.domaine);
-  }
+  _cat(c) { return CATEGORIES.find(([x]) => x === c) || ["autres", "mdi:shape-outline", "gris"]; }
+  _restaurable(el) { return el.action === "personnalisee" ? !!el.perso?.reprise : !NON_RESTAURABLES.has(el.domaine); }
 
   // ------------------------------------------------------------------ rendu
 
   _dessiner() {
     if (!this._hass) return;
     if (!this._d) {
-      this.shadowRoot.innerHTML = `<style>${STYLE}</style><main><div class="carte">${esc(this._erreur ? this.t("erreur_affichage") + " " + this._erreur : this.t("chargement"))}</div></main>`;
+      this.shadowRoot.innerHTML = `<style>${STYLE}</style><main><section class="carte">${esc(this._erreur ? `${this.t("erreur_affichage")} ${this._erreur}` : this.t("chargement"))}</section></main>`;
       return;
     }
     try {
       const d = this._d;
       const s = d.session;
-      const pastille = `<span class="pastille ${esc(STATUT_PASTILLE[s.statut] || "")}"><span class="point"></span>${esc(this.t(`st_${s.statut}`))}</span>`;
       const nProps = (d.propositions || []).length;
-      const onglets = ONGLETS.map((o) => `<button class="onglet ${this._onglet === o ? "on" : ""}" data-a="onglet" data-v="${esc(o)}">${esc(this.t(`onglet_${o}`))}${o === "couper" && nProps ? `<span class="badge">${nProps}</span>` : ""}</button>`).join("");
-      const message = this._message ? `<div class="message ${this._message.erreur ? "erreur" : ""}">${esc(this._message.texte)}</div>` : "";
-      const contenu = this._vue === "editeur" ? this._vueEditeur() : this[`_vue_${this._onglet}`]();
+      const onglets = ONGLETS.map(([o, i]) => `<button class="onglet ${this._onglet === o ? "on" : ""}" data-a="onglet" data-v="${esc(o)}">
+        <ha-icon icon="${esc(i)}"></ha-icon><span>${esc(this.t(`onglet_${o}`))}</span>${o === "maison" && nProps ? `<span class="badge">${esc(nProps)}</span>` : ""}</button>`).join("");
+      const message = this._message ? `<div class="toast ${this._message.erreur ? "erreur" : ""}" role="status">${esc(this._message.texte)}</div>` : "";
       this.shadowRoot.innerHTML = `<style>${STYLE}</style>
-        <header><div class="ligne-titre">${this._narrow ? `<ha-menu-button></ha-menu-button>` : ""}<ha-icon class="logo" icon="mdi:bag-suitcase"></ha-icon><h1>${esc(this.t("titre"))}</h1>${pastille}</div>
-        <nav>${onglets}</nav></header>${message}<main>${contenu}
-        <p class="pied-version">${esc(this.t("version", { v: d.version }))}</p></main>`;
+        <header><div class="ligne-titre">${this._narrow ? `<ha-menu-button></ha-menu-button>` : ""}
+          <span class="logo"><ha-icon icon="mdi:bag-suitcase"></ha-icon></span><h1>${esc(this.t("titre"))}</h1>
+          <span class="pastille ${esc(STATUT_PASTILLE[s.statut] || "")}"><span class="point"></span>${esc(this.t(`st_${s.statut}`))}</span></div>
+          <nav>${onglets}</nav></header>
+        <main>${this[`_vue_${this._onglet}`]()}<p class="pied-version">${esc(this.t("version", { v: d.version }))}</p></main>
+        ${this._fiche ? this._vueFiche() : ""}${message}`;
       const menu = this.shadowRoot.querySelector("ha-menu-button");
       if (menu) { menu.hass = this._hass; menu.narrow = this._narrow; }
       const place = this.shadowRoot.querySelector("#depart");
       if (place) {
-        if (!this._depart) {
-          this._depart = document.createElement("protocole-absent-depart");
-          this._depart.hass = this._hass;
-        }
+        if (!this._depart) { this._depart = document.createElement("protocole-absent-depart"); this._depart.hass = this._hass; }
         this._depart.donnees = d;
         place.replaceChildren(this._depart);
       }
+      if (this._fiche && this._focusRecherche) {
+        const champ = this.shadowRoot.querySelector('[data-r="recherche"]');
+        if (champ) { champ.focus(); champ.setSelectionRange(champ.value.length, champ.value.length); }
+        this._focusRecherche = false;
+      }
     } catch (err) {
-      this.shadowRoot.innerHTML = `<style>${STYLE}</style><main><div class="carte">${esc(this.t("erreur_affichage"))}<pre>${esc(err.stack || err)}</pre></div></main>`;
+      this.shadowRoot.innerHTML = `<style>${STYLE}</style><main><section class="carte">${esc(this.t("erreur_affichage"))}<pre>${esc(err.stack || err)}</pre></section></main>`;
     }
   }
 
-  _bandeauAbsent() {
-    return ["absent", "reveil"].includes(this._d.session.statut) ? `<div class="bandeau orange">${esc(this.t("bandeau_absent"))}</div>` : "";
+  _bandeaux() {
+    let html = "";
+    if (!this._admin) html += `<div class="bandeau"><ha-icon icon="mdi:lock-outline"></ha-icon>${esc(this.t("lecture_seule"))}</div>`;
+    if (["absent", "reveil"].includes(this._d.session.statut)) html += `<div class="bandeau orange"><ha-icon icon="mdi:information-outline"></ha-icon>${esc(this.t("bandeau_absent"))}</div>`;
+    return html;
   }
 
-  _lectureSeule() { return this._admin ? "" : `<div class="bandeau">${esc(this.t("lecture_seule"))}</div>`; }
-
-  // ---- Départ
-  _vue_depart() {
+  // ---- Absence
+  _vue_absence() {
     const d = this._d;
     const sejour = d.sejours?.[0];
     const journal = (d.journal || []).slice(0, 30);
+    const ouvert = this._ouverts.has("journal");
     return `<div class="grille">
-      <section class="carte"><h2>${esc(this.t("partir_titre"))}</h2><div id="depart"></div></section>
+      <section class="carte principale"><div id="depart"></div></section>
       <div class="pile">${this._encartLiaisons()}
-        ${sejour ? `<section class="carte"><h2>${esc(this.t("dernier_sejour"))}</h2>
-          <p class="sous">${esc(this.t("sejour_resume", { d: formatDate(this._hass, sejour.debut, false), f: formatDate(this._hass, sejour.fin, false), j: sejour.jours, n: sejour.coupes }))}
-          · ${esc(this.t(`r.${sejour.raison}`))}</p>
+        ${sejour ? `<section class="carte"><div class="entete"><span class="rond vert"><ha-icon icon="mdi:history"></ha-icon></span><h2>${esc(this.t("dernier_sejour"))}</h2></div>
+          <p class="sous">${esc(this.t("sejour_resume", { d: formatDate(this._hass, sejour.debut, false), f: formatDate(this._hass, sejour.fin, false), j: sejour.jours, n: sejour.coupes }))} · ${esc(this.t(`r.${sejour.raison}`))}</p>
           ${sejour.reprises?.length ? `<p class="sous">${esc(this.t("reprises_faites", { l: sejour.reprises.join(", ") }))}</p>` : ""}
           ${sejour.volets_refermes?.length ? `<p class="sous">${esc(this.t("volets_refermes", { n: sejour.volets_refermes.length }))}</p>` : ""}
           ${sejour.alarme?.length ? `<p class="sous alerte">${esc(this.t("alarme_declenchee", { n: sejour.alarme.length }))}</p>` : ""}
           ${sejour.erreurs?.length ? `<p class="sous alerte">${esc(this.t("erreurs", { n: sejour.erreurs.length }))} : ${esc(sejour.erreurs.map((e) => e.element).join(", "))}</p>` : ""}
         </section>` : ""}
-        <section class="carte"><h2>${esc(this.t("journal"))}</h2>
-          ${journal.length ? journal.map((j) => `<div class="ligne-j"><ha-icon icon="${esc(J_ICONES[j.type] || "mdi:information-outline")}"></ha-icon>
-            <div class="noms"><span>${esc(this.t(`j.${j.type}`))}${j.detail ? " · " + esc(j.type === "retour" ? this.t(`r.${j.detail}`) : j.detail) : ""}</span>
-            <span class="sous">${esc(formatDate(this._hass, j.quand))}${j.retour ? " → " + esc(formatDate(this._hass, j.retour)) : ""}</span></div></div>`).join("")
-            : `<p class="sous">${esc(this.t("aucun_journal"))}</p>`}
-          ${this._admin && journal.length ? `<div><button class="lien danger" data-a="vider">${esc(this.t("vider_journal"))}</button></div>` : ""}
-        </section>
-      </div></div>`;
+        <section class="carte"><button class="entete repli" data-a="repli" data-v="journal" aria-expanded="${ouvert}">
+            <span class="rond gris"><ha-icon icon="mdi:text-box-outline"></ha-icon></span><h2>${esc(this.t("journal"))}</h2>
+            <span class="nb">${esc(journal.length)}</span><ha-icon icon="${ouvert ? "mdi:chevron-up" : "mdi:chevron-down"}"></ha-icon></button>
+          ${ouvert ? (journal.length ? journal.map((j) => `<div class="ligne-j"><ha-icon icon="${esc(J_ICONES[j.type] || "mdi:information-outline")}"></ha-icon>
+            <div class="noms"><span>${esc(this.t(`j.${j.type}`))}${j.detail ? ` · ${esc(j.type === "retour" ? this.t(`r.${j.detail}`) : j.detail)}` : ""}</span>
+            <span class="sous">${esc(formatDate(this._hass, j.quand))}${j.retour ? ` → ${esc(formatDate(this._hass, j.retour))}` : ""}</span></div></div>`).join("")
+            + (this._admin ? `<button class="lien danger" data-a="vider">${esc(this.t("vider_journal"))}</button>` : "")
+            : `<p class="sous">${esc(this.t("aucun_journal"))}</p>`) : ""}
+        </section></div></div>`;
   }
 
-  _boutonLiaison(etat, mini = true) {
-    const classe = mini ? "btn-mini" : "btn contour";
-    if (etat.statut === "absent") return `<a class="${classe}" href="${esc(etat.lien_hacs)}" target="_blank" rel="noreferrer">${esc(this.t(mini ? "installer" : "installer_hacs"))}</a>`;
-    if (etat.statut === "non_configure") return `<a class="${classe}" href="${esc(etat.lien_config)}" target="_blank" rel="noreferrer"><ha-icon icon="mdi:cog-outline"></ha-icon>&nbsp;${esc(this.t("configurer"))}</a>`;
-    return `<span class="pret"><ha-icon icon="mdi:check"></ha-icon>${esc(this.t("pret"))}</span>`;
+  _boutonLiaison(etat) {
+    if (etat.statut === "absent") return `<a class="btn-mini" href="${esc(etat.lien_hacs)}" target="_blank" rel="noreferrer">${esc(this.t("installer"))}</a>`;
+    if (etat.statut === "non_configure") return `<a class="btn-mini" href="${esc(etat.lien_config)}" target="_blank" rel="noreferrer">${esc(this.t("configurer"))}</a>`;
+    return `<span class="pret"><ha-icon icon="mdi:check-circle"></ha-icon>${esc(this.t("pret"))}</span>`;
+  }
+
+  _liaisonsListe() {
+    const e = this._d.liaisons_etat;
+    return [
+      ["Lights Simulator", "ls_court", "mdi:home-lightbulb-outline", "jaune", e.simulateur],
+      ["Protocole Alarme", "pa_court", "mdi:shield-home-outline", "rouge", e.protocole_alarme],
+      ["volets_intelligents", "vi_court", "mdi:window-shutter", "bleu", e.volets_intelligents],
+    ];
   }
 
   _encartLiaisons() {
     const d = this._d;
     if (!this._admin || !d.reglages.encart_liaisons) return "";
-    const e = d.liaisons_etat;
-    const liste = [
-      ["Lights Simulator", "ls_court", "mdi:home-lightbulb", "jaune", e.simulateur],
-      ["Protocole Alarme", "pa_court", "mdi:shield-home", "orange", e.protocole_alarme],
-      ["volets_intelligents", "vi_court", "mdi:window-shutter", "bleu", e.volets_intelligents],
-    ];
-    if (liste.every(([, , , , x]) => x.statut === "pret")) return "";
-    return `<section class="carte"><div class="entete-vue"><h2>${esc(this.t("aller_plus_loin"))}</h2>
-        <button class="icone-btn" data-a="masquer_encart" aria-label="${esc(this.t("masquer"))}" title="${esc(this.t("masquer"))}"><ha-icon icon="mdi:close"></ha-icon></button></div>
+    const liste = this._liaisonsListe();
+    if (liste.every((x) => x[4].statut === "pret")) return "";
+    return `<section class="carte"><div class="entete"><span class="rond violet"><ha-icon icon="mdi:puzzle-outline"></ha-icon></span><h2>${esc(this.t("aller_plus_loin"))}</h2>
+        <button class="icone-btn" data-a="masquer_encart" aria-label="${esc(this.t("masquer"))}"><ha-icon icon="mdi:close"></ha-icon></button></div>
       <p class="sous">${esc(this.t("aller_plus_loin_desc"))}</p>
-      ${liste.map(([nom, desc, icone, couleur, etat]) => `<div class="ligne-el"><span class="ic ${esc(couleur)}"><ha-icon icon="${esc(icone)}"></ha-icon></span>
-        <div class="noms"><span class="nom">${esc(nom)}</span><span class="sous">${esc(this.t(desc))}</span></div>${this._boutonLiaison(etat)}</div>`).join("")}
-    </section>`;
+      ${liste.map(([nom, desc, icone, couleur, etat]) => `<div class="ligne"><span class="rond ${esc(couleur)}"><ha-icon icon="${esc(icone)}"></ha-icon></span>
+        <div class="noms"><span class="nom">${esc(nom)}</span><span class="sous">${esc(this.t(desc))}</span></div>${this._boutonLiaison(etat)}</div>`).join("")}</section>`;
   }
 
-  // ---- À couper
-  _ligneElement(el, proposition = false) {
-    const raison = el.raison?.length ? ` · ${esc(this.t("rallume", { l: el.raison.map((e) => this._nomEntite(e)).join(", ") }))}` : "";
-    const sous = proposition
-      ? `${esc(this._texteAction(el))} · ${esc(this._texteReprise(el))}${esc(raison)}`
-      : `${esc(this._texteAction(el))} · ${esc(this._texteReprise(el))}${el.cible.type !== "entite" ? " · " + esc(this.t("n_entites", { n: el.n_entites })) : ""}`;
-    const id = el.cible.type === "entite" ? el.cible.entity_id : `${el.cible.type} · ${el.cible.domaine || ""}`;
-    let boutons = "";
-    if (proposition && this._admin) {
-      boutons = `<button class="btn-mini" data-a="ajouter" data-id="${esc(el.id)}">${esc(this.t("ajouter"))}</button>
-        <button class="icone-btn" data-a="ignorer" data-id="${esc(el.cible.entity_id)}" title="${esc(this.t("ignorer"))}" aria-label="${esc(this.t("ignorer"))}"><ha-icon icon="mdi:eye-off-outline"></ha-icon></button>`;
-    } else if (!proposition && this._admin) {
-      boutons = `<button class="sw ${el.actif ? "on" : ""}" data-a="actif" data-id="${esc(el.id)}" role="switch" aria-checked="${!!el.actif}" aria-label="${esc(el.nom_affiche)}"><span></span></button>
-        <button class="icone-btn" data-a="modifier" data-id="${esc(el.id)}" aria-label="${esc(this.t("modifier"))}"><ha-icon icon="mdi:pencil-outline"></ha-icon></button>
-        <button class="icone-btn danger" data-a="supprimer" data-id="${esc(el.id)}" aria-label="${esc(this.t("supprimer"))}"><ha-icon icon="mdi:close"></ha-icon></button>`;
-    }
-    return `<div class="ligne-el ${!proposition && !el.actif ? "eteint" : ""}">
-      <span class="ic ${esc(this._couleur(el.categorie))}"><ha-icon icon="${esc(this._icone(el))}"></ha-icon></span>
-      <div class="noms"><span class="nom">${esc(el.nom_affiche)}${el.verifier ? ` <span class="tag orange" title="${esc(this.t("a_verifier_desc"))}">${esc(this.t("a_verifier"))}</span>` : ""}
-        ${el.manquante ? ` <span class="tag rouge">${esc(this.t("introuvable"))}</span>` : ""}</span>
-        <span class="sous">${sous}</span><span class="id">${esc(id)}</span></div>${boutons}</div>`;
-  }
-
-  _groupes(elements, prefixe, proposition) {
-    return CATEGORIES.filter(([c]) => elements.some((e) => e.categorie === c)).map(([c, icone]) => {
-      const liste = elements.filter((e) => e.categorie === c);
-      const cle = `${prefixe}:${c}`;
-      const ouvert = this._ouverts.has(cle) || (proposition && liste.length <= 6);
-      const actifs = liste.filter((e) => e.actif !== false).length;
-      return `<div class="groupe"><button class="titre-groupe" data-a="groupe" data-v="${esc(cle)}" aria-expanded="${ouvert}">
-        <ha-icon icon="${esc(icone)}"></ha-icon><span class="nom-groupe">${esc(this.t(`cat.${c}`))}</span>
-        <span class="nb">${proposition ? liste.length : `${actifs}/${liste.length}`}</span><ha-icon class="chevron" icon="${esc(ouvert ? "mdi:chevron-up" : "mdi:chevron-down")}"></ha-icon></button>
-        ${ouvert ? `<div class="liste">${liste.map((e) => this._ligneElement(e, proposition)).join("")}</div>` : ""}</div>`;
-    }).join("");
-  }
-
-  _vue_couper() {
+  // ---- Maison
+  _vue_maison() {
     const d = this._d;
     const props = d.propositions || [];
     const surs = props.filter((p) => !p.verifier).length;
-    return `${this._lectureSeule()}${this._bandeauAbsent()}
-      ${this._admin ? `<section class="carte"><div class="entete-vue"><h2>${esc(this.t("propositions"))} · ${props.length}</h2>
-          <button class="btn-mini" data-a="analyser"><ha-icon icon="mdi:magnify-scan"></ha-icon>&nbsp;${esc(this.t("analyser"))}</button></div>
-        <p class="sous">${esc(this.t("propositions_desc"))}</p>
-        ${surs ? `<button class="btn primaire" data-a="tout_ajouter"><ha-icon icon="mdi:playlist-plus"></ha-icon>${esc(this.t("tout_ajouter"))} · ${surs}</button>` : ""}
-        ${props.length ? this._groupes(props, "p", true) : ""}
-      </section>` : ""}
-      <section class="carte"><div class="entete-vue"><h2>${esc(this.t("onglet_couper"))} · ${d.elements.length}</h2></div>
-        ${d.elements.length ? this._groupes(d.elements, "e", false) : `<p class="sous">${esc(this.t("aucun_element"))}</p>`}
-        ${this._admin ? `<button class="btn pointille" data-a="nouveau"><ha-icon icon="mdi:plus"></ha-icon>${esc(this.t("ajouter_manuel"))}</button>` : ""}
-      </section>
-      ${this._admin && d.ignores.length ? `<section class="carte"><button class="titre-groupe" data-a="groupe" data-v="ignores">
-          <ha-icon icon="mdi:eye-off-outline"></ha-icon><span class="nom-groupe">${esc(this.t("ignores", { n: d.ignores.length }))}</span>
-          <ha-icon class="chevron" icon="${esc(this._ouverts.has("ignores") ? "mdi:chevron-up" : "mdi:chevron-down")}"></ha-icon></button>
-        ${this._ouverts.has("ignores") ? d.ignores.map((i) => `<div class="ligne-el"><div class="noms"><span class="nom">${esc(i.nom)}</span><span class="id">${esc(i.entity_id)}</span></div>
-          <button class="btn-mini" data-a="retablir" data-id="${esc(i.entity_id)}">${esc(this.t("retablir"))}</button></div>`).join("") : ""}</section>` : ""}`;
+    let html = this._bandeaux();
+    if (this._admin && props.length) {
+      html += `<section class="carte annonce"><div class="entete"><span class="rond bleu"><ha-icon icon="mdi:magnify-scan"></ha-icon></span>
+          <h2>${esc(this.t("nouveaux_trouves", { n: props.length }))}</h2>
+          <button class="btn-mini" data-a="voir_props">${esc(this.t(this._voirProps ? "masquer" : "voir"))}</button></div>
+        ${this._voirProps ? `<p class="sous">${esc(this.t("propositions_desc"))}</p>
+          ${surs ? `<button class="btn primaire" data-a="tout_ajouter"><ha-icon icon="mdi:playlist-plus"></ha-icon>${esc(this.t("tout_ajouter_court"))} · ${esc(surs)}</button>` : ""}
+          ${props.map((p) => this._ligneProposition(p)).join("")}` : ""}</section>`;
+    }
+    if (!d.elements.length) {
+      html += `<section class="carte vide"><span class="rond bleu grand"><ha-icon icon="mdi:home-search-outline"></ha-icon></span>
+        <p>${esc(this.t("aucun_element"))}</p>${this._admin ? `<button class="btn primaire" data-a="analyser"><ha-icon icon="mdi:magnify-scan"></ha-icon>${esc(this.t("analyser"))}</button>` : ""}</section>`;
+    }
+    html += CATEGORIES.filter(([c]) => d.elements.some((e) => e.categorie === c)).map(([c, icone, couleur]) => {
+      const liste = d.elements.filter((e) => e.categorie === c);
+      const actifs = liste.filter((e) => e.actif !== false).length;
+      const ouvert = liste.length <= 6 ? !this._ouverts.has(`ferme:${c}`) : this._ouverts.has(`ouvert:${c}`);
+      return `<section class="carte groupe">
+        <div class="entete"><button class="titre-groupe" data-a="groupe" data-v="${esc(c)}" data-n="${esc(liste.length)}" aria-expanded="${ouvert}">
+            <span class="rond ${esc(couleur)}"><ha-icon icon="${esc(icone)}"></ha-icon></span>
+            <span class="noms"><span class="nom">${esc(this.t(`cat.${c}`))}</span><span class="sous">${esc(actifs)} / ${esc(liste.length)}</span></span>
+            <ha-icon class="chevron" icon="${ouvert ? "mdi:chevron-up" : "mdi:chevron-down"}"></ha-icon></button>
+          ${this._admin ? `<button class="sw ${actifs ? "on" : ""}" data-a="categorie" data-v="${esc(c)}" data-actif="${actifs ? "0" : "1"}" role="switch"
+            aria-checked="${actifs ? "true" : "false"}" aria-label="${esc(this.t("categorie_tout", { c: this.t(`cat.${c}`) }))}"><span></span></button>` : ""}</div>
+        ${ouvert ? `<div class="liste">${liste.map((e) => this._ligneElement(e)).join("")}</div>` : ""}</section>`;
+    }).join("");
+    if (this._admin) html += `<button class="btn pointille" data-a="nouveau"><ha-icon icon="mdi:plus"></ha-icon>${esc(this.t("ajouter_element"))}</button>`;
+    if (this._admin && d.ignores.length) {
+      const ouvert = this._ouverts.has("ignores");
+      html += `<section class="carte"><button class="entete repli" data-a="repli" data-v="ignores" aria-expanded="${ouvert}">
+          <span class="rond gris"><ha-icon icon="mdi:eye-off-outline"></ha-icon></span><h2>${esc(this.t("ignores", { n: d.ignores.length }))}</h2>
+          <ha-icon icon="${ouvert ? "mdi:chevron-up" : "mdi:chevron-down"}"></ha-icon></button>
+        ${ouvert ? d.ignores.map((i) => `<div class="ligne"><div class="noms"><span class="nom">${esc(i.nom)}</span><span class="sous">${esc(i.entity_id)}</span></div>
+          <button class="btn-mini" data-a="retablir" data-id="${esc(i.entity_id)}">${esc(this.t("retablir"))}</button></div>`).join("") : ""}</section>`;
+    }
+    return html;
   }
 
-  // ---- Éditeur
+  _ligneProposition(p) {
+    const raison = p.raison?.length ? this.t("rallume", { l: p.raison.map((e) => this._nomEntite(e)).join(", ") }) : `${this._texteAction(p)} · ${this._texteReprise(p)}`;
+    const [, icone, couleur] = this._cat(p.categorie);
+    return `<div class="ligne"><span class="rond ${esc(couleur)}"><ha-icon icon="${esc(ICONES_DOMAINE[p.domaine] || icone)}"></ha-icon></span>
+      <div class="noms"><span class="nom">${esc(p.nom_affiche)}${p.verifier ? ` <span class="tag orange" title="${esc(this.t("a_verifier_desc"))}">${esc(this.t("a_verifier"))}</span>` : ""}</span>
+      <span class="sous">${esc(this.t(`cat.${p.categorie}`))} · ${esc(raison)}</span></div>
+      <button class="btn-mini" data-a="ajouter" data-id="${esc(p.id)}">${esc(this.t("ajouter"))}</button>
+      <button class="icone-btn" data-a="ignorer" data-id="${esc(p.cible.entity_id)}" aria-label="${esc(this.t("ignorer"))}" title="${esc(this.t("ignorer"))}"><ha-icon icon="mdi:eye-off-outline"></ha-icon></button></div>`;
+  }
+
+  _ligneElement(el) {
+    const anticipe = ANTICIPEES.includes(el.reprise?.mode);
+    const pastilles = el.actif === false
+      ? `<span class="chip">${esc(this.t("ne_pas_toucher"))}</span>`
+      : `<span class="chip">${esc(this._texteAction(el))}</span>${this._restaurable(el) || el.reprise?.mode === "aucune" ? `<span class="chip ${anticipe ? "orange" : ""}">${esc(this._texteReprise(el))}</span>` : ""}`;
+    const sous = el.cible.type !== "entite" ? this.t("n_entites", { n: el.n_entites }) : "";
+    return `<div class="ligne element ${el.actif === false ? "eteint" : ""}" ${this._admin ? `data-a="fiche" data-id="${esc(el.id)}" role="button" tabindex="0"` : ""}>
+      <ha-icon class="ic-el" icon="${esc(ICONES_DOMAINE[el.domaine] || this._cat(el.categorie)[1])}"></ha-icon>
+      <div class="noms"><span class="nom">${esc(el.nom_affiche)}${el.verifier ? ` <span class="tag orange">${esc(this.t("a_verifier"))}</span>` : ""}${el.manquante ? ` <span class="tag rouge">${esc(this.t("introuvable"))}</span>` : ""}</span>
+        ${sous ? `<span class="sous">${esc(sous)}</span>` : ""}</div>
+      <div class="chips">${pastilles}</div></div>`;
+  }
+
+  // ---- Panneau du bas (fiche d'un élément)
   _nouveau() {
     return { categorie: "autres", cible: { type: "entite" }, action: "", parametres: {}, reprise: { mode: "retour" }, pause_apres: 0, actif: true, nom: "" };
   }
-
-  _domaineBrouillon() {
-    const b = this._brouillon;
+  _domaineFiche() {
+    const b = this._fiche;
     if (b.action === "personnalisee") return null;
     return b.cible.type === "entite" ? (b.cible.entity_id || "").split(".")[0] : b.cible.domaine;
   }
 
-  _vueEditeur() {
-    const b = this._brouillon;
+  _vueFiche() {
+    const b = this._fiche;
     const d = this._d;
-    const domaine = this._domaineBrouillon();
-    const actions = [...(d.actions_domaine[domaine] || []), ...(this._admin ? ["personnalisee"] : [])];
+    const domaine = this._domaineFiche();
+    const nouveau = !b.id;
+    const cibleChoisie = b.action === "personnalisee" || (b.cible.type === "entite" ? !!b.cible.entity_id : !!(b.cible.domaine && (b.cible.label_id || b.cible.area_id)));
     const etat = b.cible.type === "entite" ? this._hass.states[b.cible.entity_id] : null;
-    const seg = ["entite", "etiquette", "zone"].map((c) => `<button data-a="cible" data-v="${esc(c)}" class="${b.cible.type === c ? "on" : ""}">${esc(this.t(`cible_${c}`))}</button>`).join("");
-    let cible = "";
-    if (b.action !== "personnalisee") {
+    const titre = b.nom || (b.cible.type === "entite" && b.cible.entity_id ? this._nomEntite(b.cible.entity_id) : this.t(nouveau ? "nouvel_element" : "modifier_element"));
+    let corps = "";
+
+    if (nouveau && !cibleChoisie) {
+      const types = [["entite", "mdi:shape-outline"], ["etiquette", "mdi:label-outline"], ["zone", "mdi:sofa-outline"], ...(this._admin ? [["perso", "mdi:code-braces"]] : [])];
+      const typeActif = b.action === "personnalisee" ? "perso" : b.cible.type;
+      corps += `<div class="titre-bloc">${esc(this.t("qui"))}</div><div class="segments">${types.map(([ty, ic]) => `<button data-a="cible" data-v="${esc(ty)}" class="${typeActif === ty ? "on" : ""}">
+        <ha-icon icon="${esc(ic)}"></ha-icon>${esc(ty === "perso" ? this.t("act.personnalisee") : this.t(`cible_${ty}`))}</button>`).join("")}</div>`;
       if (b.cible.type === "entite") {
         const q = this._recherche.toLowerCase();
         const resultats = q.length < 2 ? [] : Object.values(this._hass.states)
           .filter((s) => d.actions_domaine[s.entity_id.split(".")[0]])
           .filter((s) => s.entity_id.includes(q) || String(s.attributes.friendly_name || "").toLowerCase().includes(q)).slice(0, 25);
-        cible = `${b.cible.entity_id ? `<div class="choisie"><ha-icon icon="${esc(ICONES_DOMAINE[domaine] || "mdi:shape-outline")}"></ha-icon><div class="noms"><span class="nom">${esc(this._nomEntite(b.cible.entity_id))}</span><span class="id">${esc(b.cible.entity_id)}</span></div></div>` : ""}
-          <input type="search" maxlength="100" data-r="recherche" placeholder="${esc(this.t("rechercher"))}" value="${esc(this._recherche)}">
+        corps += `<input type="search" maxlength="100" data-r="recherche" placeholder="${esc(this.t("rechercher"))}" value="${esc(this._recherche)}">
           ${resultats.length ? `<div class="resultats">${resultats.map((s) => `<button class="resultat" data-a="choisir" data-id="${esc(s.entity_id)}">
-            <ha-icon icon="${esc(ICONES_DOMAINE[s.entity_id.split(".")[0]] || "mdi:shape-outline")}"></ha-icon><span class="noms"><span>${esc(s.attributes.friendly_name || s.entity_id)}</span><span class="id">${esc(s.entity_id)}</span></span></button>`).join("")}</div>` : ""}`;
+            <ha-icon icon="${esc(ICONES_DOMAINE[s.entity_id.split(".")[0]] || "mdi:shape-outline")}"></ha-icon><span class="noms"><span>${esc(s.attributes.friendly_name || s.entity_id)}</span><span class="sous">${esc(s.entity_id)}</span></span></button>`).join("")}</div>` : ""}`;
       } else {
         const liste = b.cible.type === "etiquette" ? d.etiquettes : d.zones;
         const cle = b.cible.type === "etiquette" ? "label_id" : "area_id";
-        cible = `<div class="deux"><label class="champ">${esc(this.t(b.cible.type === "etiquette" ? "etiquette" : "zone"))}
-          <select data-e="cible.${cle}"><option value=""></option>${liste.map((l) => `<option value="${esc(l.id)}" ${b.cible[cle] === l.id ? "selected" : ""}>${esc(l.nom)}</option>`).join("")}</select></label>
+        corps += `<div class="deux"><label class="champ">${esc(this.t(b.cible.type === "etiquette" ? "etiquette" : "zone"))}
+          <select data-e="cible.${esc(cle)}"><option value=""></option>${liste.map((l) => `<option value="${esc(l.id)}" ${b.cible[cle] === l.id ? "selected" : ""}>${esc(l.nom)}</option>`).join("")}</select></label>
           <label class="champ">${esc(this.t("domaine"))}<select data-e="cible.domaine"><option value=""></option>${Object.keys(d.actions_domaine).sort().map((x) => `<option value="${esc(x)}" ${b.cible.domaine === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label></div>`;
       }
-    }
-    const p = b.parametres || {};
-    let params = "";
-    if (b.action === "hors_gel") params = `<label class="champ court">${esc(this.t("temperature"))}<input type="number" step="0.5" min="-10" max="40" data-e="parametres.temperature" data-n="1" value="${esc(p.temperature ?? 12)}"></label>`;
-    if (b.action === "preset") {
-      const presets = etat?.attributes?.preset_modes || [];
-      params = `<label class="champ">${esc(this.t("preset"))}${presets.length ? `<select data-e="parametres.preset"><option value=""></option>${presets.map((x) => `<option ${p.preset === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : `<input type="text" maxlength="60" data-e="parametres.preset" value="${esc(p.preset || "")}">`}</label>`;
-    }
-    if (b.action === "option") {
-      const options = etat?.attributes?.options || [];
-      params = `<label class="champ">${esc(this.t("option"))}${options.length ? `<select data-e="parametres.option"><option value=""></option>${options.map((x) => `<option ${p.option === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : `<input type="text" maxlength="120" data-e="parametres.option" value="${esc(p.option || "")}">`}</label>`;
-    }
-    if (b.action === "valeur") params = `<label class="champ court">${esc(this.t("valeur"))}<input type="number" step="any" data-e="parametres.valeur" data-n="1" value="${esc(p.valeur ?? "")}"></label>`;
-    if (b.action === "personnalisee") {
-      const bloc = (cle, titre) => {
-        const a = b.perso?.[cle] || {};
-        return `<h4>${titre}</h4><label class="champ">${esc(this.t("service"))}<input type="text" maxlength="120" data-e="perso.${cle}.action" value="${esc(a.action || "")}" placeholder="switch.turn_off"></label>
-          <label class="champ">${esc(this.t("entites_cible"))}<input type="text" maxlength="3000" data-e="perso.${cle}.entity_id" data-liste="1" value="${esc((a.entity_id || []).join(", "))}"></label>
-          <label class="champ">${esc(this.t("donnees"))}<textarea class="code" rows="3" maxlength="4000" data-e="perso.${cle}.data" data-json="1">${esc(a.data && Object.keys(a.data).length ? JSON.stringify(a.data, null, 2) : "")}</textarea></label>`;
-      };
-      params = bloc("depart", this.t("perso_depart")) + bloc("reprise", this.t("perso_reprise"));
-    }
-    const restaurable = b.action === "personnalisee" || (domaine && !NON_RESTAURABLES.has(domaine));
-    return `<div class="assistant">
-      <div class="entete-vue"><button class="icone-btn" data-a="retour_liste" aria-label="${esc(this.t("annuler"))}"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
-        <h2>${esc(this.t(b.id ? "modifier_element" : "nouvel_element"))}</h2></div>
-      <section class="carte">
-        ${b.action !== "personnalisee" ? `<div class="champ">${esc(this.t("cible"))}<div class="seg trois">${seg}</div></div>${cible}` : ""}
-        <div class="deux"><label class="champ">${esc(this.t("action"))}<select data-e="action"><option value=""></option>${actions.map((a) => `<option value="${esc(a)}" ${b.action === a ? "selected" : ""}>${esc(this.t(`act.${a}`))}</option>`).join("")}</select></label>
-          <label class="champ">${esc(this.t("categorie"))}<select data-e="categorie">${CATEGORIES.map(([c]) => `<option value="${esc(c)}" ${b.categorie === c ? "selected" : ""}>${esc(this.t(`cat.${c}`))}</option>`).join("")}</select></label></div>
-        ${params}
-        ${restaurable ? this._champsReprise(b, "e") : ""}
-        <div class="deux"><label class="champ">${esc(this.t("nom_perso"))}<input type="text" maxlength="80" data-e="nom" value="${esc(b.nom || "")}"></label>
+    } else {
+      // Au départ
+      const actions = d.actions_domaine[domaine] || [];
+      if (b.action !== "personnalisee") {
+        corps += `<div class="titre-bloc">${esc(this.t("au_depart"))}</div><div class="segments">
+          ${actions.map((a) => `<button data-a="act" data-v="${esc(a)}" class="${b.actif !== false && b.action === a ? "on" : ""}">${esc(this.t(`act.${a}`))}</button>`).join("")}
+          <button data-a="act" data-v="" class="${b.actif === false ? "on" : ""}">${esc(this.t("ne_pas_toucher"))}</button></div>`;
+        const p = b.parametres || {};
+        if (b.actif !== false && b.action === "hors_gel") {
+          corps += `<div class="pas"><span>${esc(this.t("temperature"))}</span><button class="icone-btn" data-a="temp" data-v="-0.5" aria-label="-"><ha-icon icon="mdi:minus"></ha-icon></button>
+            <b>${esc(p.temperature ?? 12)} °C</b><button class="icone-btn" data-a="temp" data-v="0.5" aria-label="+"><ha-icon icon="mdi:plus"></ha-icon></button></div>`;
+        }
+        if (b.actif !== false && (b.action === "preset" || b.action === "option")) {
+          const liste = (b.action === "preset" ? etat?.attributes?.preset_modes : etat?.attributes?.options) || [];
+          const cle = b.action === "preset" ? "preset" : "option";
+          corps += liste.length ? `<div class="segments">${liste.map((x) => `<button data-a="param" data-c="${esc(cle)}" data-v="${esc(x)}" class="${p[cle] === x ? "on" : ""}">${esc(x)}</button>`).join("")}</div>`
+            : `<input type="text" maxlength="${cle === "preset" ? 60 : 120}" data-e="parametres.${esc(cle)}" value="${esc(p[cle] || "")}">`;
+        }
+        if (b.actif !== false && b.action === "valeur") corps += `<label class="champ">${esc(this.t("valeur"))}<input type="number" step="any" data-e="parametres.valeur" data-n="1" value="${esc(p.valeur ?? "")}"></label>`;
+      } else {
+        const bloc = (cle, titreBloc) => {
+          const a = b.perso?.[cle] || {};
+          return `<div class="titre-bloc">${esc(titreBloc)}</div><label class="champ">${esc(this.t("service"))}<input type="text" maxlength="120" data-e="perso.${esc(cle)}.action" value="${esc(a.action || "")}" placeholder="switch.turn_off"></label>
+            <label class="champ">${esc(this.t("entites_cible"))}<input type="text" maxlength="3000" data-e="perso.${esc(cle)}.entity_id" data-liste="1" value="${esc((a.entity_id || []).join(", "))}"></label>
+            <label class="champ">${esc(this.t("donnees"))}<textarea class="code" rows="2" maxlength="4000" data-e="perso.${esc(cle)}.data">${esc(a.data && typeof a.data === "object" && Object.keys(a.data).length ? JSON.stringify(a.data) : (typeof a.data === "string" ? a.data : ""))}</textarea></label>`;
+        };
+        corps += bloc("depart", this.t("perso_depart")) + bloc("reprise", this.t("perso_reprise"));
+      }
+      // Il repart
+      const restaurable = b.action === "personnalisee" || (domaine && !NON_RESTAURABLES.has(domaine));
+      if (restaurable && b.actif !== false) {
+        const r = b.reprise || { mode: "retour" };
+        const modes = [["retour", this.t("au_retour")], ["heures_avant", this.t("h_avant", { h: r.heures || 4 })], ["veille", this.t("la_veille")], ["fixe", this.t("date_fixe_court")], ["aucune", this.t("reste_coupe")]];
+        corps += `<div class="titre-bloc">${esc(this.t("il_repart"))}</div><div class="segments">${modes.map(([m, l]) => `<button data-a="rep" data-v="${esc(m)}" class="${r.mode === m ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
+        if (r.mode === "heures_avant") corps += `<div class="pas"><span>${esc(this.t("heures"))}</span><button class="icone-btn" data-a="heures" data-v="-1" aria-label="-"><ha-icon icon="mdi:minus"></ha-icon></button>
+          <b>${esc(r.heures || 4)} h</b><button class="icone-btn" data-a="heures" data-v="1" aria-label="+"><ha-icon icon="mdi:plus"></ha-icon></button></div>`;
+        if (r.mode === "veille") corps += `<label class="champ court">${esc(this.t("heure"))}<input type="time" data-e="reprise.heure" value="${esc(r.heure || "06:30")}"></label>`;
+        if (r.mode === "fixe") {
+          const c = versChamps(r.date);
+          corps += `<div class="deux"><label class="champ">${esc(this.t("date"))}<input type="date" data-e="reprise.fdate" value="${esc(c.date)}"></label>
+            <label class="champ">${esc(this.t("heure"))}<input type="time" data-e="reprise.fheure" value="${esc(c.heure || "08:00")}"></label></div>`;
+        }
+      }
+      // Plus d'options
+      const plus = this._ouverts.has("plus");
+      corps += `<button class="lien" data-a="repli" data-v="plus">${esc(this.t(plus ? "moins_options" : "plus_options"))}</button>`;
+      if (plus) {
+        corps += `<div class="deux"><label class="champ">${esc(this.t("categorie"))}<select data-e="categorie">${CATEGORIES.map(([c]) => `<option value="${esc(c)}" ${b.categorie === c ? "selected" : ""}>${esc(this.t(`cat.${c}`))}</option>`).join("")}</select></label>
           <label class="champ">${esc(this.t("pause_apres"))}<input type="number" min="0" max="600" data-e="pause_apres" data-n="1" value="${esc(b.pause_apres || 0)}"></label></div>
-      </section>
-      <div class="pied"><button class="btn" data-a="retour_liste">${esc(this.t("annuler"))}</button><button class="btn primaire" data-a="sauver">${esc(this.t("enregistrer"))}</button></div></div>`;
+          <label class="champ">${esc(this.t("nom_perso"))}<input type="text" maxlength="80" data-e="nom" value="${esc(b.nom || "")}"></label>`;
+      }
+    }
+    const pret = cibleChoisie && (b.action || b.actif === false);
+    return `<div class="voile" data-a="fermer_fiche"></div>
+      <div class="fiche" role="dialog" aria-modal="true" aria-label="${esc(titre)}"><div class="poignee"></div>
+        <div class="entete"><div class="noms"><span class="nom grand">${esc(titre)}</span>${b.cible.type === "entite" && b.cible.entity_id ? `<span class="sous">${esc(b.cible.entity_id)}</span>` : ""}</div>
+          <button class="icone-btn" data-a="fermer_fiche" aria-label="${esc(this.t("fermer"))}"><ha-icon icon="mdi:close"></ha-icon></button></div>
+        <div class="corps-fiche">${corps}</div>
+        <div class="pied-fiche">${!nouveau ? `<button class="btn danger" data-a="retirer"><ha-icon icon="mdi:delete-outline"></ha-icon>${esc(this.t("retirer_liste"))}</button>` : ""}
+          ${pret ? `<button class="btn primaire" data-a="sauver">${esc(this.t(nouveau ? "ajouter" : "termine"))}</button>` : ""}</div></div>`;
   }
 
-  _champsReprise(el, attr, id = "") {
-    const r = el.reprise || { mode: "retour" };
-    const modes = attr === "e" ? ["aucune", "retour", ...ANTICIPEES] : ["retour", ...ANTICIPEES];
-    const champs = versChamps(r.date);
-    const data = (cle) => (attr === "e" ? `data-e="reprise.${cle}"` : `data-rel="${esc(cle)}" data-id="${esc(id)}"`);
-    let valeur = "";
-    if (r.mode === "heures_avant") valeur = `<label class="champ court">${esc(this.t("heures"))}<input type="number" min="1" max="240" ${data("heures")} data-n="1" value="${esc(r.heures || 4)}"></label>`;
-    if (r.mode === "veille") valeur = `<label class="champ court">${esc(this.t("heure"))}<input type="time" ${data("heure")} value="${esc(r.heure || "06:30")}"></label>`;
-    if (r.mode === "fixe") valeur = `<div class="deux"><label class="champ">${esc(this.t("date"))}<input type="date" ${data("fdate")} value="${esc(champs.date)}"></label>
-      <label class="champ">${esc(this.t("heure"))}<input type="time" ${data("fheure")} value="${esc(champs.heure || "08:00")}"></label></div>`;
-    return `<label class="champ">${esc(attr === "e" ? this.t("reprise") : this.t("quand_relancer"))}<select ${data("mode")}>${modes.map((m) => `<option value="${esc(m)}" ${r.mode === m ? "selected" : ""}>${esc(this.t(`mode.${m}`))}</option>`).join("")}</select></label>${valeur}`;
-  }
-
-  // ---- À relancer
-  _vue_relancer() {
-    const d = this._d;
-    const els = d.elements.filter((e) => e.actif !== false);
-    const anticipes = els.filter((e) => ANTICIPEES.includes(e.reprise?.mode));
-    const auRetour = els.filter((e) => e.reprise?.mode === "retour" && this._restaurable(e));
-    const nonRemis = els.filter((e) => e.reprise?.mode === "aucune" && this._restaurable(e));
-    const candidats = [...auRetour, ...nonRemis];
-    const prevues = Object.fromEntries((d.reprises || []).map((r) => [r.id, r.quand]));
-    const ligne = (e, interrupteur) => `<div class="ligne-el"><span class="ic ${esc(this._couleur(e.categorie))}"><ha-icon icon="${esc(this._icone(e))}"></ha-icon></span>
-      <div class="noms"><span class="nom">${esc(e.nom_affiche)}</span><span class="sous">${esc(this._texteAction(e))}</span></div>
-      ${this._admin && interrupteur ? `<button class="sw ${e.reprise.mode === "retour" ? "on" : ""}" data-a="remis" data-id="${esc(e.id)}" role="switch" aria-checked="${e.reprise.mode === "retour"}" aria-label="${esc(this.t("remettre_retour"))}"><span></span></button>` : ""}</div>`;
-    return `${this._lectureSeule()}${this._bandeauAbsent()}
-      <section class="carte"><h2>${esc(this.t("onglet_relancer"))} · ${anticipes.length}</h2><p class="sous">${esc(this.t("relancer_desc"))}</p>
-        ${anticipes.length ? anticipes.map((e) => `<div class="relance">
-          <div class="ligne-el"><span class="ic ${esc(this._couleur(e.categorie))}"><ha-icon icon="${esc(this._icone(e))}"></ha-icon></span>
-            <div class="noms"><span class="nom">${esc(e.nom_affiche)}</span><span class="sous bleu">${esc(this._texteReprise(e))}</span>
-              ${prevues[e.id] ? `<span class="sous">${esc(this.t("relance_prevue", { d: formatDate(this._hass, prevues[e.id]) }))}</span>` : ""}</div>
-            ${this._admin ? `<button class="icone-btn danger" data-a="sans_relance" data-id="${esc(e.id)}" aria-label="${esc(this.t("retirer_relance"))}" title="${esc(this.t("retirer_relance"))}"><ha-icon icon="mdi:close"></ha-icon></button>` : ""}</div>
-          ${this._admin ? `<div class="reglage-relance">${this._champsReprise(e, "r", e.id)}</div>` : ""}</div>`).join("")
-          : `<p class="sous">${esc(this.t("aucune_relance"))}</p>`}
-        ${this._admin && candidats.length ? `<label class="champ">${esc(this.t("ajouter_relance"))}<select data-a-change="ajouter_relance"><option value="">${esc(this.t("choisir_element"))}</option>
-          ${candidats.map((e) => `<option value="${esc(e.id)}">${esc(e.nom_affiche)} · ${esc(this.t(`cat.${e.categorie}`))}</option>`).join("")}</select></label>` : ""}
-      </section>
-      <section class="carte"><h2>${esc(this.t("remis_retour"))} · ${auRetour.length}</h2>${auRetour.map((e) => ligne(e, true)).join("")}</section>
-      ${nonRemis.length ? `<section class="carte"><h2>${esc(this.t("non_remis"))} · ${nonRemis.length}</h2>${nonRemis.map((e) => ligne(e, true)).join("")}</section>` : ""}`;
-  }
-
-  // ---- Liaisons
+  // ---- Réglages
   _interrupteur(cheminR, valeur, titre, desc = "") {
-    return `<div class="ligne-r"><div class="noms"><span>${esc(titre)}</span>${desc ? `<span class="sous">${esc(desc)}</span>` : ""}</div>
-      <button class="sw ${valeur ? "on" : ""}" data-a="reglage" data-r="${esc(cheminR)}" data-v="${esc(valeur ? "0" : "1")}" role="switch" aria-checked="${!!valeur}" aria-label="${esc(titre)}" ${this._admin ? "" : "disabled"}><span></span></button></div>`;
+    return `<div class="ligne"><div class="noms"><span>${esc(titre)}</span>${desc ? `<span class="sous">${esc(desc)}</span>` : ""}</div>
+      <button class="sw ${valeur ? "on" : ""}" data-a="reglage" data-r="${esc(cheminR)}" data-v="${valeur ? "0" : "1"}" role="switch" aria-checked="${valeur ? "true" : "false"}" aria-label="${esc(titre)}" ${this._admin ? "" : "disabled"}><span></span></button></div>`;
   }
   _choix(cheminR, valeur, options, titre) {
     return `<label class="champ">${esc(titre)}<select data-r="${esc(cheminR)}" ${this._admin ? "" : "disabled"}>${options.map(([v, l]) => `<option value="${esc(v)}" ${String(valeur ?? "") === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
   }
-  _statutLiaison(etat) {
-    if (etat.statut === "pret") return `<span class="tag vert">${esc(this.t("pret"))}</span>`;
-    if (etat.statut === "non_configure") return `<span class="tag orange">${esc(this.t("installe_non_configure"))}</span>`;
-    return `<span class="tag">${esc(this.t("non_installe"))}</span>`;
-  }
-
-  _vue_liaisons() {
-    const d = this._d;
-    const r = d.reglages.liaisons;
-    const e = d.liaisons_etat;
-    const ls = e.simulateur, vi = e.volets_intelligents, pa = e.protocole_alarme;
-    const alarmeChoisie = r.alarme.entity_id || pa.alarme || "";
-    const installer = (x) => (x.statut === "pret" ? "" : `${x.statut === "non_configure" ? `<p class="sous">${esc(this.t("configurer_desc"))}</p>` : ""}${this._boutonLiaison(x, false)}`);
-    const v = d.reglages.volets;
-    return `${this._lectureSeule()}<div class="grille">
-      <section class="carte"><div class="entete-vue"><h2>${esc(this.t("simulateur"))}</h2>${this._statutLiaison(ls)}</div><p class="sous">${esc(this.t("simulateur_desc"))}</p>
-        ${ls.statut === "pret" ? `${this._interrupteur("liaisons.simulateur.actif", r.simulateur.actif, this.t("actif"))}
-          ${this._choix("liaisons.simulateur.option", r.simulateur.option, ls.options.map((o) => [o, o]), this.t("option_simulateur"))}` : installer(ls)}</section>
-      <section class="carte"><div class="entete-vue"><h2>${esc(this.t("alarme"))}</h2>${pa.statut === "pret" ? `<span class="tag vert">Protocole Alarme</span>` : ""}</div><p class="sous">${esc(this.t("alarme_desc"))}</p>
-        ${e.alarmes.length ? `${this._interrupteur("liaisons.alarme.actif", r.alarme.actif, this.t("actif"))}
-          ${this._choix("liaisons.alarme.entity_id", alarmeChoisie, e.alarmes.map((a) => [a, this._nomEntite(a)]), this.t("alarme_entite"))}
-          ${pa.alarme && pa.alarme === alarmeChoisie ? `<p class="sous">${esc(this.t("pa_suit"))}</p>` : ""}
-          <div class="deux">${this._choix("liaisons.alarme.mode", r.alarme.mode, [["armed_away", this._etatAlarme("armed_away")], ["armed_vacation", this._etatAlarme("armed_vacation")], ["armed_home", this._etatAlarme("armed_home")], ["armed_night", this._etatAlarme("armed_night")]], this.t("mode_armement"))}
-          <label class="champ">${esc(this.t("attente"))}<input type="number" min="0" max="120" data-r="liaisons.alarme.attente" data-n="1" value="${esc(r.alarme.attente)}" ${this._admin ? "" : "disabled"}></label></div>`
-          : `<p class="sous">${esc(this.t("aucune_alarme"))}</p>`}
-        ${pa.statut !== "pret" ? installer(pa) : ""}</section>
-      <section class="carte"><div class="entete-vue"><h2>${esc(this.t("volets_intel"))}</h2>${this._statutLiaison(vi)}</div><p class="sous">${esc(this.t("volets_intel_desc"))}</p>
-        ${vi.statut === "pret" ? `${this._interrupteur("liaisons.volets_intelligents.actif", r.volets_intelligents.actif, this.t("actif"))}
-          ${this._choix("liaisons.volets_intelligents.scenario", r.volets_intelligents.scenario, vi.options.map((o) => [o, o]), this.t("scenario"))}
-          ${this._interrupteur("liaisons.volets_intelligents.horaires", r.volets_intelligents.horaires, this.t("couper_horaires"), this.t("n_volets", { n: vi.horaires.length }))}` : installer(vi)}</section>
-      <section class="carte"><h2>${esc(this.t("garde"))}</h2><p class="sous">${esc(this.t("garde_desc"))}</p>
-        ${this._interrupteur("volets.garde", v.garde, this.t("garde_actif"))}
-        ${this._interrupteur("volets.respecter_utilisateur", v.respecter_utilisateur, this.t("respecter"), this.t("respecter_desc"))}
-        ${this._interrupteur("volets.prevenir", v.prevenir, this.t("prevenir"))}
-        ${d.volets_surveilles?.length ? `<p class="sous">${esc(d.volets_surveilles.map((x) => this._nomEntite(x)).join(", "))}</p>` : ""}</section>
-    </div>`;
-  }
   _etatAlarme(etat) {
     try { return this._hass.formatEntityState({ entity_id: "alarm_control_panel.x", state: etat, attributes: {} }); } catch (e) { return etat; }
   }
+  _section(cle, icone, couleur, titre, contenu, ouvertDefaut = false) {
+    const ouvert = ouvertDefaut ? !this._ouverts.has(`ferme:${cle}`) : this._ouverts.has(cle);
+    return `<section class="carte"><button class="entete repli" data-a="${ouvertDefaut ? "repli_inv" : "repli"}" data-v="${esc(cle)}" aria-expanded="${ouvert}">
+        <span class="rond ${esc(couleur)}"><ha-icon icon="${esc(icone)}"></ha-icon></span><h2>${esc(titre)}</h2><ha-icon icon="${ouvert ? "mdi:chevron-up" : "mdi:chevron-down"}"></ha-icon></button>
+      ${ouvert ? `<div class="contenu">${contenu}</div>` : ""}</section>`;
+  }
 
-  // ---- Réglages
   _vue_reglages() {
     const d = this._d;
     const r = d.reglages;
+    const e = d.liaisons_etat;
+    const ls = e.simulateur, vi = e.volets_intelligents, pa = e.protocole_alarme;
+    const alarmeChoisie = r.liaisons.alarme.entity_id || pa.alarme || "";
+    const sousLiaison = (nom, icone, couleur, etat, contenu) => `<div class="sous-section"><div class="ligne"><span class="rond ${esc(couleur)}"><ha-icon icon="${esc(icone)}"></ha-icon></span>
+      <div class="noms"><span class="nom">${esc(nom)}</span></div>${this._boutonLiaison(etat)}</div>${etat.statut === "pret" ? contenu : ""}</div>`;
+    const liaisons = sousLiaison("Lights Simulator", "mdi:home-lightbulb-outline", "jaune", ls,
+      this._interrupteur("liaisons.simulateur.actif", r.liaisons.simulateur.actif, this.t("simulateur_desc"))
+      + this._choix("liaisons.simulateur.option", r.liaisons.simulateur.option, ls.options.map((o) => [o, o]), this.t("option_simulateur")))
+      + `<div class="sous-section"><div class="ligne"><span class="rond rouge"><ha-icon icon="mdi:shield-home-outline"></ha-icon></span>
+          <div class="noms"><span class="nom">${esc(this.t("alarme"))}</span><span class="sous">${esc(this.t("alarme_desc"))}</span></div>${pa.statut === "pret" ? "" : this._boutonLiaison(pa)}</div>
+        ${e.alarmes.length ? this._interrupteur("liaisons.alarme.actif", r.liaisons.alarme.actif, this.t("actif"))
+          + this._choix("liaisons.alarme.entity_id", alarmeChoisie, e.alarmes.map((a) => [a, this._nomEntite(a)]), this.t("alarme_entite"))
+          + (pa.alarme && pa.alarme === alarmeChoisie ? `<p class="sous">${esc(this.t("pa_suit"))}</p>` : "")
+          + `<div class="deux">${this._choix("liaisons.alarme.mode", r.liaisons.alarme.mode, ["armed_away", "armed_vacation", "armed_home", "armed_night"].map((m) => [m, this._etatAlarme(m)]), this.t("mode_armement"))}
+            <label class="champ">${esc(this.t("attente"))}<input type="number" min="0" max="120" data-r="liaisons.alarme.attente" data-n="1" value="${esc(r.liaisons.alarme.attente)}" ${this._admin ? "" : "disabled"}></label></div>`
+          : `<p class="sous">${esc(this.t("aucune_alarme"))}</p>`}</div>`
+      + sousLiaison("volets_intelligents", "mdi:window-shutter", "bleu", vi,
+        this._interrupteur("liaisons.volets_intelligents.actif", r.liaisons.volets_intelligents.actif, this.t("volets_intel_desc"))
+        + this._choix("liaisons.volets_intelligents.scenario", r.liaisons.volets_intelligents.scenario, vi.options.map((o) => [o, o]), this.t("scenario"))
+        + this._interrupteur("liaisons.volets_intelligents.horaires", r.liaisons.volets_intelligents.horaires, this.t("couper_horaires"), this.t("n_volets", { n: vi.horaires.length })));
+    const v = r.volets;
+    const garde = `<p class="sous">${esc(this.t("garde_desc"))}</p>${this._interrupteur("volets.garde", v.garde, this.t("garde_actif"))}
+      ${this._interrupteur("volets.respecter_utilisateur", v.respecter_utilisateur, this.t("respecter"), this.t("respecter_desc"))}
+      ${this._interrupteur("volets.prevenir", v.prevenir, this.t("prevenir"))}`;
+    const retour = `<label class="champ court">${esc(this.t("heure_defaut"))}<input type="time" data-r="retour.heure" value="${esc(r.retour.heure)}" ${this._admin ? "" : "disabled"}></label>
+      <p class="sous">${esc(this.t("heure_defaut_desc"))}</p>${this._interrupteur("retour.resume", r.retour.resume, this.t("resume"))}`;
     const cibles = new Set(r.notifications.cibles || []);
     const nomCible = (c) => (c === "persistent_notification" ? "Home Assistant" : this._hass.states[c]?.attributes?.friendly_name || c.replace("notify.", "").replace("mobile_app_", "").replaceAll("_", " "));
-    return `${this._lectureSeule()}<div class="grille">
-      <section class="carte"><h2>${esc(this.t("retour"))}</h2>
-        <label class="champ court">${esc(this.t("heure_defaut"))}<input type="time" data-r="retour.heure" value="${esc(r.retour.heure)}" ${this._admin ? "" : "disabled"}></label>
-        <p class="sous">${esc(this.t("heure_defaut_desc"))}</p>
-        ${this._interrupteur("retour.resume", r.retour.resume, this.t("resume"))}</section>
-      <section class="carte"><h2>${esc(this.t("notifications"))}</h2>
-        ${d.notifications.map((c) => `<label class="case"><input type="checkbox" data-cible="${esc(c)}" ${cibles.has(c) ? "checked" : ""} ${this._admin ? "" : "disabled"}><span>${esc(nomCible(c))}</span></label>`).join("")}
-        ${this._interrupteur("notifications.retenir", r.notifications.retenir, this.t("retenir"), this.t("retenir_desc"))}
-        <p class="sous">${esc(this.t("condition_conseil"))}</p></section>
-      <section class="carte"><p class="sous">${esc(this.t("barre"))}</p></section></div>`;
-  }
-
-  // ---- Entités
-  _vue_entites() {
-    return `<section class="carte"><h2>${esc(this.t("onglet_entites"))}</h2>${this._d.entites.map((e) => {
-      const s = this._hass.states[e.entity_id];
-      let etat = e.etat ?? "";
+    const notifs = d.notifications.map((c) => `<label class="case"><input type="checkbox" data-cible="${esc(c)}" ${cibles.has(c) ? "checked" : ""} ${this._admin ? "" : "disabled"}><span>${esc(nomCible(c))}</span></label>`).join("")
+      + this._interrupteur("notifications.retenir", r.notifications.retenir, this.t("retenir"), this.t("retenir_desc"))
+      + `<p class="sous">${esc(this.t("condition_conseil"))}</p>`;
+    const entites = d.entites.map((x) => {
+      const s = this._hass.states[x.entity_id];
+      let etat = x.etat ?? "";
       if (s) { try { etat = this._hass.formatEntityState(s); } catch (err) { /* ancien frontend */ } }
-      return `<div class="ligne-el"><div class="noms"><span class="nom">${esc(e.nom)}</span><span class="id">${esc(e.entity_id)}</span></div><span class="sous">${esc(etat)}</span></div>`;
-    }).join("")}</section>`;
+      return `<div class="ligne"><div class="noms"><span class="nom">${esc(x.nom)}</span><span class="sous">${esc(x.entity_id)}</span></div><span class="sous">${esc(etat)}</span></div>`;
+    }).join("");
+    return `${this._admin ? "" : this._bandeaux()}<div class="grille">
+      ${this._section("liaisons", "mdi:puzzle-outline", "violet", this.t("sec_liaisons"), liaisons, true)}
+      ${this._section("garde", "mdi:window-shutter-alert", "bleu", this.t("garde"), garde, true)}
+      ${this._section("retour", "mdi:home-import-outline", "vert", this.t("sec_retour"), retour)}
+      ${this._section("notifs", "mdi:bell-outline", "orange", this.t("notifications"), notifs)}
+      ${this._section("entites", "mdi:format-list-bulleted", "gris", this.t("onglet_entites"), entites)}
+      <section class="carte"><p class="sous">${esc(this.t("barre"))}</p></section></div>`;
   }
 
   // ------------------------------------------------------------------ événements
@@ -499,124 +489,123 @@ class ProtocoleAbsentPanel extends HTMLElement {
     if (!b || b.tagName === "SELECT") return;
     const a = b.dataset.a;
     const id = b.dataset.id;
-    if (a === "onglet") { this._onglet = b.dataset.v; this._vue = "liste"; this._dessiner(); return; }
-    if (a === "groupe") { const v = b.dataset.v; this._ouverts.has(v) ? this._ouverts.delete(v) : this._ouverts.add(v); this._dessiner(); return; }
-    if (a === "analyser") { await this._envoyer("analyser", {}, (r) => this.t("analyse_faite", { n: r.n })); return; }
-    if (a === "ajouter") { await this._envoyer("ajouter", { elements: [this._element(id)] }, this.t("ajoutes", { n: 1 })); return; }
-    if (a === "tout_ajouter") {
-      const liste = this._d.propositions.filter((p) => !p.verifier);
-      await this._envoyer("ajouter", { elements: liste }, (r) => this.t("ajoutes", { n: r.ajoutes }));
-      return;
+    const f = this._fiche;
+    switch (a) {
+      case "onglet": this._onglet = b.dataset.v; this._fiche = null; this._dessiner(); return;
+      case "repli": { const v = b.dataset.v; this._ouverts.has(v) ? this._ouverts.delete(v) : this._ouverts.add(v); this._dessiner(); return; }
+      case "repli_inv": { const v = `ferme:${b.dataset.v}`; this._ouverts.has(v) ? this._ouverts.delete(v) : this._ouverts.add(v); this._dessiner(); return; }
+      case "groupe": {
+        const c = b.dataset.v;
+        const v = Number(b.dataset.n) <= 6 ? `ferme:${c}` : `ouvert:${c}`;
+        this._ouverts.has(v) ? this._ouverts.delete(v) : this._ouverts.add(v);
+        this._dessiner();
+        return;
+      }
+      case "voir_props": this._voirProps = !this._voirProps; this._dessiner(); return;
+      case "analyser": await this._envoyer("analyser", {}, (r) => this.t("analyse_faite", { n: r.n })); this._voirProps = true; this._dessiner(); return;
+      case "ajouter": await this._envoyer("ajouter", { elements: [this._element(id)] }, this.t("ajoutes", { n: 1 })); return;
+      case "tout_ajouter": await this._envoyer("ajouter", { elements: this._d.propositions.filter((p) => !p.verifier) }, (r) => this.t("ajoutes", { n: r.ajoutes })); return;
+      case "ignorer": await this._envoyer("ignorer", { entites: [id] }); return;
+      case "retablir": await this._envoyer("retablir", { entites: [id] }); return;
+      case "categorie": await this._envoyer("categorie", { categorie: b.dataset.v, actif: b.dataset.actif === "1" }); return;
+      case "masquer_encart": await this._envoyer("reglages", { reglages: { encart_liaisons: false } }); return;
+      case "vider": await this._envoyer("vider", {}); return;
+      case "reglage": await this._envoyer("reglages", { reglages: chemin(b.dataset.r, b.dataset.v === "1") }, this.t("enregistre")); return;
+      case "fiche": this._fiche = copie(this._element(id)); this._ouverts.delete("plus"); this._dessiner(); return;
+      case "nouveau": this._fiche = this._nouveau(); this._recherche = ""; this._ouverts.delete("plus"); this._dessiner(); this._focusRecherche = true; this._dessiner(); return;
+      case "fermer_fiche": this._fiche = null; this._dessiner(); return;
+      default: break;
     }
-    if (a === "ignorer") { await this._envoyer("ignorer", { entites: [id] }); return; }
-    if (a === "retablir") { await this._envoyer("retablir", { entites: [id] }); return; }
-    if (a === "supprimer") {
-      const el = this._element(id);
-      await this._envoyer("supprimer", { element_id: id, ignorer: true }, el?.cible?.type === "entite" ? this.t("retire") : null);
-      return;
+    if (!f) return;
+    if (a === "cible") {
+      if (b.dataset.v === "perso") { f.action = "personnalisee"; f.cible = { type: "entite" }; f.perso = f.perso || { depart: {}, reprise: null }; f.reprise = { mode: "aucune" }; }
+      else { f.action = ""; f.cible = { type: b.dataset.v }; delete f.perso; }
+      this._dessiner();
+      if (b.dataset.v === "entite") { this._focusRecherche = true; this._dessiner(); }
+    } else if (a === "choisir") this._choisirEntite(id);
+    else if (a === "act") {
+      if (!b.dataset.v) f.actif = false;
+      else { f.actif = true; f.action = b.dataset.v; if (f.action === "hors_gel" && f.parametres?.temperature == null) f.parametres = { ...(f.parametres || {}), temperature: 12 }; }
+      this._dessiner();
+    } else if (a === "temp") {
+      const t = Math.round(((f.parametres?.temperature ?? 12) + Number(b.dataset.v)) * 2) / 2;
+      f.parametres = { ...(f.parametres || {}), temperature: Math.min(30, Math.max(5, t)) };
+      this._dessiner();
+    } else if (a === "param") { f.parametres = { ...(f.parametres || {}), [b.dataset.c]: b.dataset.v }; this._dessiner(); }
+    else if (a === "rep") {
+      const m = b.dataset.v;
+      f.reprise = { mode: m };
+      if (m === "heures_avant") f.reprise.heures = 4;
+      if (m === "veille") f.reprise.heure = "06:30";
+      if (m === "fixe") f.reprise.date = depuisChamps(versChamps(new Date(Date.now() + 86400000).toISOString()).date, "08:00");
+      this._dessiner();
+    } else if (a === "heures") {
+      f.reprise.heures = Math.min(240, Math.max(1, (f.reprise.heures || 4) + Number(b.dataset.v)));
+      this._dessiner();
+    } else if (a === "sauver") await this._sauverFiche();
+    else if (a === "retirer") {
+      const r = await this._envoyer("supprimer", { element_id: f.id, ignorer: true }, f.cible.type === "entite" ? this.t("retire") : null);
+      if (r) { this._fiche = null; this._dessiner(); }
     }
-    if (a === "actif") { const el = this._element(id); await this._envoyer("element", { element: { ...el, actif: !el.actif } }); return; }
-    if (a === "modifier") { this._brouillon = copie(this._element(id)); this._recherche = ""; this._vue = "editeur"; this._dessiner(); return; }
-    if (a === "nouveau") { this._brouillon = this._nouveau(); this._recherche = ""; this._vue = "editeur"; this._dessiner(); return; }
-    if (a === "retour_liste") { this._vue = "liste"; this._brouillon = null; this._dessiner(); return; }
-    if (a === "cible") { this._brouillon.cible = { type: b.dataset.v }; this._brouillon.action = ""; this._dessiner(); return; }
-    if (a === "choisir") { this._choisirEntite(id); return; }
-    if (a === "sauver") { await this._sauverBrouillon(); return; }
-    if (a === "sans_relance") { const el = this._element(id); await this._envoyer("element", { element: { ...el, reprise: { mode: "retour" } } }); return; }
-    if (a === "remis") {
-      const el = this._element(id);
-      await this._envoyer("element", { element: { ...el, reprise: { mode: el.reprise.mode === "retour" ? "aucune" : "retour" } } });
-      return;
-    }
-    if (a === "reglage") { await this._envoyer("reglages", { reglages: chemin(b.dataset.r, b.dataset.v === "1") }, this.t("enregistre")); return; }
-    if (a === "vider") { await this._envoyer("vider", {}); return; }
-    if (a === "masquer_encart") { await this._envoyer("reglages", { reglages: { encart_liaisons: false } }); }
   }
 
   _choisirEntite(entityId) {
-    const b = this._brouillon;
+    const f = this._fiche;
     const domaine = entityId.split(".")[0];
-    b.cible = { type: "entite", entity_id: entityId };
-    b.action = (this._d.actions_domaine[domaine] || [""])[0];
+    f.cible = { type: "entite", entity_id: entityId };
+    f.action = (this._d.actions_domaine[domaine] || [""])[0];
     const parDomaine = { light: "lumieres", media_player: "medias", climate: "chauffage", water_heater: "eau_chaude", cover: "volets", automation: "automatisations" };
-    b.categorie = parDomaine[domaine] || (domaine === "switch" ? "prises" : "autres");
-    b.reprise = ["lumieres", "medias", "volets"].includes(b.categorie) ? { mode: "aucune" } : { mode: "retour" };
-    if (b.action === "hors_gel") b.parametres = { temperature: 12 };
+    f.categorie = parDomaine[domaine] || (domaine === "switch" ? "prises" : "autres");
+    f.reprise = ["lumieres", "medias", "volets"].includes(f.categorie) ? { mode: "aucune" } : { mode: "retour" };
+    if (f.action === "hors_gel") f.parametres = { temperature: 12 };
     this._recherche = "";
     this._dessiner();
   }
 
-  async _sauverBrouillon() {
-    const b = copie(this._brouillon);
+  async _sauverFiche() {
+    const b = copie(this._fiche);
+    if (b.actif === false && !b.action) b.action = (this._d.actions_domaine[this._domaineFiche()] || ["eteindre"])[0];
     if (b.action === "personnalisee") {
       b.cible = b.cible?.entity_id ? b.cible : { type: "entite", entity_id: (b.perso?.depart?.entity_id || [])[0] || "script.protocole_absent" };
       for (const cle of ["depart", "reprise"]) {
         const a = b.perso?.[cle];
-        if (!a || !a.action) { if (b.perso) delete b.perso[cle]; continue; }
+        if (!a || !a.action) { if (b.perso) b.perso[cle] = cle === "depart" ? a : null; continue; }
         a.entity_id = Array.isArray(a.entity_id) ? a.entity_id : String(a.entity_id || "").split(",").map((x) => x.trim()).filter(Boolean);
         if (typeof a.data === "string") {
           try { a.data = a.data.trim() ? JSON.parse(a.data) : {}; } catch (err) { this._annoncer(this.t("err.json"), true); return; }
         }
       }
-      if (b.perso && !b.perso.reprise) b.perso.reprise = null;
     }
     const r = await this._envoyer("element", { element: b }, this.t("enregistre"));
-    if (r) { this._vue = "liste"; this._brouillon = null; this._dessiner(); }
+    if (r) { this._fiche = null; this._dessiner(); }
   }
 
   _saisie(e) {
     if (e.target.dataset.r === "recherche") {
       this._recherche = e.target.value;
       clearTimeout(this._minuterieRecherche);
-      this._minuterieRecherche = setTimeout(() => {
-        this._dessiner();
-        const champ = this.shadowRoot.querySelector('[data-r="recherche"]');
-        if (champ) { champ.focus(); champ.setSelectionRange(champ.value.length, champ.value.length); }
-      }, 250);
+      this._minuterieRecherche = setTimeout(() => { this._focusRecherche = true; this._dessiner(); }, 250);
     }
   }
 
   async _changement(e) {
     const t = e.target;
-    // Éditeur
-    if (t.dataset.e && this._brouillon) {
+    if (t.dataset.e && this._fiche) {
       const cles = t.dataset.e.split(".");
-      let o = this._brouillon;
+      let o = this._fiche;
       cles.slice(0, -1).forEach((c) => { o[c] = o[c] ?? {}; o = o[c]; });
       let v = t.value;
       if (t.dataset.n) v = v === "" ? undefined : Number(v);
       if (t.dataset.liste) v = v.split(",").map((x) => x.trim()).filter(Boolean);
       const der = cles[cles.length - 1];
       if (der === "fdate" || der === "fheure") {
-        const c = versChamps(this._brouillon.reprise.date);
+        const c = versChamps(this._fiche.reprise.date);
         c[der === "fdate" ? "date" : "heure"] = v;
-        this._brouillon.reprise.date = depuisChamps(c.date, c.heure || "08:00");
+        this._fiche.reprise.date = depuisChamps(c.date, c.heure || "08:00");
       } else if (v === undefined) delete o[der]; else o[der] = v;
-      if (t.dataset.e === "action" || t.dataset.e === "reprise.mode" || t.dataset.e.startsWith("cible.")) this._dessiner();
+      if (t.dataset.e.startsWith("cible.")) this._dessiner();
       return;
     }
-    // Relances (enregistrées tout de suite)
-    if (t.dataset.rel) {
-      const el = copie(this._element(t.dataset.id));
-      const r = el.reprise;
-      const cle = t.dataset.rel;
-      if (cle === "mode") { el.reprise = { mode: t.value }; if (t.value === "fixe") el.reprise.date = depuisChamps(versChamps(new Date(Date.now() + 86400000).toISOString()).date, "08:00"); }
-      else if (cle === "heures") r.heures = Number(t.value);
-      else if (cle === "heure") r.heure = t.value;
-      else {
-        const c = versChamps(r.date);
-        c[cle === "fdate" ? "date" : "heure"] = t.value;
-        r.date = depuisChamps(c.date, c.heure || "08:00");
-      }
-      await this._envoyer("element", { element: el }, this.t("enregistre"));
-      return;
-    }
-    if (t.dataset.aChange === "ajouter_relance" && t.value) {
-      const el = this._element(t.value);
-      await this._envoyer("element", { element: { ...el, reprise: { mode: "heures_avant", heures: 4 } } }, this.t("enregistre"));
-      return;
-    }
-    // Réglages
     if (t.dataset.r && t.dataset.r !== "recherche") {
       let v = t.value;
       if (t.dataset.n) v = Number(v);
@@ -631,86 +620,107 @@ class ProtocoleAbsentPanel extends HTMLElement {
 }
 
 const STYLE = `
-  :host { display: block; min-height: 100vh; background: var(--primary-background-color, #f4f5f7); color: var(--primary-text-color, #1c1c1e);
-    font-family: var(--ha-font-family-body, Roboto, system-ui, sans-serif); --bleu: var(--primary-color, #0b6bcb); --carte: var(--card-background-color, #fff);
-    --trait: var(--divider-color, #e3e6ea); --gris: var(--secondary-text-color, #5f6368); }
+  :host { display: block; min-height: 100vh; ${THEME} background: var(--pa-fond); color: var(--pa-texte);
+    font-family: var(--ha-font-family-body, Roboto, system-ui, sans-serif); }
   * { box-sizing: border-box; }
   ha-icon { --mdc-icon-size: 20px; }
-  header { background: var(--app-header-background-color, var(--bleu)); color: var(--app-header-text-color, #fff); padding: 8px 16px 0; position: sticky; top: 0; z-index: 2; }
-  .ligne-titre { display: flex; align-items: center; gap: 10px; min-height: 52px; max-width: 980px; margin: 0 auto; }
-  .ligne-titre .logo { --mdc-icon-size: 26px; }
-  h1 { margin: 0; font-size: 21px; font-weight: 500; flex: 1; }
+  header { background: var(--app-header-background-color, var(--pa-bleu)); color: var(--app-header-text-color, #fff); padding: 6px 16px 0; position: sticky; top: 0; z-index: 3; }
+  .ligne-titre { display: flex; align-items: center; gap: 10px; min-height: 52px; max-width: 1040px; margin: 0 auto; }
+  .logo { width: 34px; height: 34px; border-radius: 10px; background: rgba(255,255,255,.18); display: flex; align-items: center; justify-content: center; }
+  h1 { margin: 0; font-size: 20px; font-weight: 500; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pastille { display: inline-flex; align-items: center; gap: 6px; background: rgba(255,255,255,.18); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 500; white-space: nowrap; }
   .pastille .point { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-  .pastille.rouge { background: #fde7e9; color: #9b1c1c; } .pastille.orange { background: #fff1e0; color: #8a4204; }
-  nav { display: flex; gap: 2px; overflow-x: auto; max-width: 980px; margin: 4px auto 0; }
-  .onglet { border: 0; background: none; padding: 12px 14px; font: inherit; font-size: 14px; font-weight: 500; color: inherit; opacity: .8; border-bottom: 3px solid transparent; cursor: pointer; min-height: 48px; white-space: nowrap; }
+  .pastille.rouge { background: #fff; color: var(--pa-rouge); } .pastille.orange { background: #fff; color: #b26a00; }
+  nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 560px; margin: 2px auto 0; }
+  .onglet { border: 0; background: none; padding: 8px 4px 10px; font: inherit; font-size: 13px; font-weight: 500; color: inherit; opacity: .75; border-bottom: 3px solid transparent;
+    cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; position: relative; }
   .onglet.on { opacity: 1; border-bottom-color: currentColor; }
-  .badge { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: #fff; color: var(--bleu); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
-  main { max-width: 980px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-  .message { max-width: 948px; margin: 12px auto 0; padding: 10px 16px; border-radius: 10px; background: #e3f0fb; color: #0b4f96; font-size: 14px; }
-  .message.erreur { background: #fde7e9; color: #9b1c1c; }
-  .bandeau { padding: 10px 14px; border-radius: 10px; background: #e3f0fb; color: #0b4f96; font-size: 14px; }
-  .bandeau.orange { background: #fff1e0; color: #7a3a04; }
-  .carte { background: var(--carte); border-radius: var(--ha-card-border-radius, 14px); border: 1px solid var(--trait); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-  .grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; align-items: start; }
+  .badge { position: absolute; top: 4px; left: calc(50% + 8px); min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--pa-rouge); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+  main { max-width: 1040px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; padding-bottom: 40px; }
+  .grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 12px; align-items: start; }
   .pile { display: flex; flex-direction: column; gap: 12px; }
-  h2 { margin: 0; font-size: 18px; font-weight: 500; } h4 { margin: 8px 0 0; font-size: 15px; font-weight: 500; }
-  .sous { color: var(--gris); font-size: 13px; margin: 0; } .sous.bleu { color: var(--bleu); font-weight: 500; } .sous.alerte { color: var(--error-color, #b3261e); }
-  .pied-version { text-align: center; font-size: 13px; color: var(--gris); margin: 0 0 8px; }
-  .entete-vue { display: flex; align-items: center; gap: 8px; } .entete-vue h2 { flex: 1; }
-  .groupe { display: flex; flex-direction: column; }
-  .titre-groupe { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 4px; min-height: 44px; border: 0; background: none; cursor: pointer; font: inherit;
-    font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--gris); text-align: left; border-radius: 8px; }
-  .titre-groupe:hover { background: rgba(0,0,0,.04); } .titre-groupe .nom-groupe { flex: 1; }
-  .titre-groupe .nb { font-weight: 500; background: var(--secondary-background-color, #eceff1); border-radius: 999px; padding: 1px 9px; font-size: 12px; }
-  .ligne-el { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--trait); }
-  .liste .ligne-el:last-child { border-bottom: 0; } .ligne-el.eteint { opacity: .55; }
+  .carte { background: var(--pa-carte); border-radius: var(--ha-card-border-radius, 16px); border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--pa-trait));
+    box-shadow: var(--ha-card-box-shadow, none); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .carte.principale { padding: 18px; }
+  .carte.annonce { border: 1px solid color-mix(in srgb, var(--pa-bleu) 40%, transparent); }
+  .carte.vide { align-items: center; text-align: center; padding: 28px 16px; color: var(--pa-gris); }
+  h2 { margin: 0; font-size: 16px; font-weight: 500; flex: 1; text-align: left; }
+  .entete { display: flex; align-items: center; gap: 10px; width: 100%; }
+  .entete.repli, .titre-groupe { border: 0; background: none; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+  .titre-groupe { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+  .rond { width: 36px; height: 36px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+  .rond.grand { width: 64px; height: 64px; } .rond.grand ha-icon { --mdc-icon-size: 32px; }
+  .rond.jaune { background: color-mix(in srgb, #f4b400 22%, transparent); color: #b88600; } .rond.gris { background: var(--pa-doux); color: var(--pa-gris); }
+  .rond.bleu { background: var(--pa-teinte-bleu); color: var(--pa-bleu); } .rond.orange { background: var(--pa-teinte-orange); color: var(--pa-orange); }
+  .rond.violet { background: color-mix(in srgb, #8e44ad 18%, transparent); color: #9b59b6; } .rond.rouge { background: var(--pa-teinte-rouge); color: var(--pa-rouge); }
+  .rond.vert { background: var(--pa-teinte-vert); color: var(--pa-vert); }
   .noms { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: left; }
-  .nom { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; } .id { font-size: 12px; color: var(--gris); overflow-wrap: anywhere; }
-  .ic { width: 38px; height: 38px; flex: none; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; }
-  .ic.gris { background: #eef0f3; color: #3c4043; } .ic.bleu { background: #e6f0fb; color: #0b4f96; } .ic.jaune { background: #fff6d6; color: #7a5a00; }
-  .ic.orange { background: #fff1e0; color: #9a4a06; } .ic.violet { background: #f3e8fb; color: #6b2e9a; }
-  .tag { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 8px; background: #eef0f3; color: #3c4043; white-space: nowrap; }
-  .pret { display: inline-flex; align-items: center; gap: 4px; color: #1d6b3a; font-size: 13px; font-weight: 500; white-space: nowrap; } .pret ha-icon { --mdc-icon-size: 16px; }
-  a.btn { text-decoration: none; }
-  .tag.orange { background: #fff1e0; color: #8a4204; } .tag.rouge { background: #fde7e9; color: #9b1c1c; } .tag.vert { background: #e3f4ea; color: #1d6b3a; }
-  .ligne-j { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--trait); font-size: 14px; }
-  .ligne-j ha-icon { color: var(--gris); margin-top: 2px; }
-  .relance { border-bottom: 1px solid var(--trait); padding-bottom: 10px; } .relance .ligne-el { border: 0; }
-  .reglage-relance { display: flex; flex-direction: column; gap: 8px; padding-left: 48px; }
-  .ligne-r { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 0; }
-  .ligne-r + .ligne-r { border-top: 1px solid var(--trait); }
-  .case { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 15px; } .case input { width: 20px; height: 20px; min-height: 0; }
-  .btn-mini { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--trait); background: transparent; color: var(--bleu);
-    text-decoration: none; font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  .nom { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; } .nom.grand { font-size: 18px; }
+  .sous { color: var(--pa-gris); font-size: 13px; margin: 0; overflow-wrap: anywhere; } .sous.alerte { color: var(--pa-rouge); }
+  .nb { font-size: 12px; font-weight: 500; background: var(--pa-doux); border-radius: 999px; padding: 1px 9px; color: var(--pa-gris); }
+  .bandeau { display: flex; gap: 8px; align-items: flex-start; padding: 10px 14px; border-radius: 12px; background: var(--pa-teinte-bleu); color: var(--pa-texte); font-size: 14px; }
+  .bandeau.orange { background: var(--pa-teinte-orange); }
+  .ligne { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--pa-trait); }
+  .carte > .ligne:first-of-type, .liste .ligne:first-child, .contenu > .ligne:first-child { border-top: 0; }
+  .ligne.element { cursor: pointer; padding: 10px 6px; margin: 0 -6px; border-radius: 10px; }
+  .ligne.element:hover { background: var(--pa-doux); }
+  .ligne.element.eteint { opacity: .6; }
+  .ic-el { color: var(--pa-gris); flex: none; }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: 55%; }
+  .chip { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--pa-doux); color: var(--pa-texte); white-space: nowrap; }
+  .chip.orange { background: var(--pa-teinte-orange); }
+  .tag { font-size: 11px; font-weight: 600; border-radius: 999px; padding: 2px 8px; background: var(--pa-doux); white-space: nowrap; }
+  .tag.orange { background: var(--pa-teinte-orange); } .tag.rouge { background: var(--pa-teinte-rouge); color: var(--pa-rouge); }
+  .pret { display: inline-flex; align-items: center; gap: 4px; color: var(--pa-vert); font-size: 13px; font-weight: 500; white-space: nowrap; } .pret ha-icon { --mdc-icon-size: 18px; }
+  .ligne-j { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; font-size: 14px; } .ligne-j ha-icon { color: var(--pa-gris); margin-top: 2px; }
+  .sous-section { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: 1px solid var(--pa-trait); } .sous-section:first-child { border-top: 0; }
+  .case { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 15px; } .case input { width: 20px; height: 20px; min-height: 0; accent-color: var(--pa-bleu); }
+  .btn-mini { display: inline-flex; align-items: center; min-height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid var(--pa-trait); background: var(--pa-carte); color: var(--pa-bleu);
+    text-decoration: none; font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
   .icone-btn { width: 40px; height: 40px; border: 0; background: transparent; color: inherit; display: inline-flex; align-items: center; justify-content: center; border-radius: 20px; cursor: pointer; flex: none; }
-  .icone-btn:hover { background: rgba(0,0,0,.06); } .icone-btn.danger, .lien.danger { color: var(--error-color, #b3261e); }
-  .lien { min-height: 40px; border: 0; background: transparent; color: var(--bleu); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; padding: 0 4px; }
-  .sw { width: 48px; height: 44px; border: 0; background: transparent; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
-  .sw span { width: 44px; height: 26px; border-radius: 13px; background: #b9bec6; position: relative; display: block; }
-  .sw span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .15s; }
-  .sw.on span { background: var(--bleu); } .sw.on span::after { left: 21px; } .sw:disabled { cursor: default; opacity: .6; }
-  .btn { min-height: 46px; padding: 0 16px; border-radius: 12px; border: 1px solid #c9ced6; background: var(--carte); color: var(--primary-text-color, #1c1c1e); font: inherit;
+  .icone-btn:hover { background: var(--pa-doux); }
+  .lien { border: 0; background: transparent; color: var(--pa-bleu); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; padding: 6px 0; text-align: left; }
+  .lien.danger { color: var(--pa-rouge); }
+  .sw { width: 50px; height: 44px; border: 0; background: transparent; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
+  .sw span { width: 44px; height: 26px; border-radius: 13px; background: color-mix(in srgb, var(--pa-texte) 25%, transparent); position: relative; display: block; }
+  .sw span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+  .sw.on span { background: var(--pa-bleu); } .sw.on span::after { left: 21px; } .sw:disabled { cursor: default; opacity: .6; }
+  .btn { min-height: 48px; padding: 0 18px; border-radius: 14px; border: 1px solid var(--pa-trait); background: var(--pa-carte); color: var(--pa-texte); font: inherit;
     font-size: 15px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
-  .btn.primaire { background: var(--bleu); border-color: var(--bleu); color: #fff; } .btn.contour { border-color: var(--bleu); color: var(--bleu); }
-  .btn.pointille { border: 1px dashed #9aa3ae; background: transparent; color: var(--bleu); }
-  .assistant { display: flex; flex-direction: column; gap: 14px; max-width: 640px; width: 100%; margin: 0 auto; }
-  .pied { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; position: sticky; bottom: 0; padding: 12px 0; background: var(--primary-background-color, #f4f5f7); }
-  .champ { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: var(--gris); } .champ.court { max-width: 220px; }
-  input[type=text], input[type=number], input[type=search], input[type=time], input[type=date], select, textarea { min-height: 46px; border: 1px solid #c9ced6; border-radius: 12px;
-    padding: 0 12px; font: inherit; font-size: 16px; background: var(--carte); color: var(--primary-text-color, #1c1c1e); width: 100%; }
+  .btn.primaire { background: var(--pa-bleu); border-color: var(--pa-bleu); color: #fff; }
+  .btn.danger { color: var(--pa-rouge); border-color: color-mix(in srgb, var(--pa-rouge) 40%, transparent); background: transparent; }
+  .btn.pointille { border: 1.5px dashed color-mix(in srgb, var(--pa-bleu) 50%, transparent); background: transparent; color: var(--pa-bleu); min-height: 52px; }
+  .champ { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: var(--pa-gris); } .champ.court { max-width: 220px; }
+  input[type=text], input[type=number], input[type=search], input[type=time], input[type=date], select, textarea { min-height: 46px; border: 1px solid var(--pa-trait); border-radius: 12px;
+    padding: 0 12px; font: inherit; font-size: 16px; background: var(--pa-carte); color: var(--pa-texte); width: 100%; }
   textarea { padding: 10px 12px; resize: vertical; } textarea.code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
   .deux { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; background: var(--secondary-background-color, #e8eaed); border-radius: 12px; padding: 4px; }
-  .seg.trois { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .seg button { min-height: 40px; border: 0; border-radius: 9px; background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
-  .seg button.on { background: var(--carte); color: var(--bleu); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
-  .resultats { display: flex; flex-direction: column; border: 1px solid var(--trait); border-radius: 12px; max-height: 320px; overflow-y: auto; }
-  .resultat { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--trait); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: 48px; }
-  .resultat:hover { background: rgba(0,0,0,.04); }
-  .choisie { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--bleu); }
-  @media (max-width: 520px) { .deux { grid-template-columns: 1fr; } main { padding: 12px; } .reglage-relance { padding-left: 0; } }
+  .titre-bloc { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--pa-gris); margin-top: 6px; }
+  .segments { display: flex; flex-wrap: wrap; gap: 8px; }
+  .segments button { min-height: 42px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--pa-trait); background: var(--pa-carte); color: var(--pa-texte);
+    font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .segments button.on { border: 2px solid var(--pa-bleu); background: var(--pa-teinte-bleu); color: var(--pa-bleu); padding: 0 13px; }
+  .pas { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--pa-gris); }
+  .pas span { flex: 1; } .pas b { min-width: 64px; text-align: center; font-size: 18px; font-weight: 500; color: var(--pa-texte); }
+  .pas .icone-btn { border: 1px solid var(--pa-trait); }
+  .resultats { display: flex; flex-direction: column; border: 1px solid var(--pa-trait); border-radius: 12px; max-height: 300px; overflow-y: auto; }
+  .resultat { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--pa-trait); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: 52px; }
+  .resultat:hover { background: var(--pa-doux); }
+  .voile { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 10; }
+  .fiche { position: fixed; z-index: 11; left: 50%; bottom: 0; transform: translateX(-50%); width: min(560px, 100%); max-height: 88vh; display: flex; flex-direction: column;
+    background: var(--pa-carte); color: var(--pa-texte); border-radius: 20px 20px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.25); animation: monte .2s ease-out; }
+  @keyframes monte { from { transform: translate(-50%, 30px); opacity: .4; } to { transform: translate(-50%, 0); opacity: 1; } }
+  .poignee { width: 40px; height: 4px; border-radius: 2px; background: var(--pa-trait); margin: 10px auto 0; }
+  .fiche > .entete { padding: 8px 12px 6px 18px; }
+  .corps-fiche { padding: 0 18px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .pied-fiche { display: flex; gap: 10px; padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--pa-trait); }
+  .pied-fiche .btn { flex: 1; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 20; background: var(--pa-texte); color: var(--pa-carte); padding: 10px 18px; border-radius: 12px;
+    font-size: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.25); max-width: calc(100% - 32px); }
+  .toast.erreur { background: var(--pa-rouge); color: #fff; }
+  .pied-version { text-align: center; font-size: 12px; color: var(--pa-gris); margin: 4px 0 0; }
+  @media (min-width: 700px) { .fiche { bottom: 50%; transform: translate(-50%, 50%); border-radius: 20px; } @keyframes monte { from { opacity: 0; } to { opacity: 1; } } }
+  @media (max-width: 520px) { main { padding: 12px; } .deux { grid-template-columns: 1fr; } .chips { max-width: 50%; } }
 `;
 
 customElements.define("protocole-absent-panel", ProtocoleAbsentPanel);

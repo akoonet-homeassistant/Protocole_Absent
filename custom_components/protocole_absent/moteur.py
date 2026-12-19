@@ -89,6 +89,7 @@ SESSION_VIDE: dict[str, Any] = {
     "coupes": [],
     "non_coupes": [],  # reprise déjà passée au moment du départ
     "reprises_faites": [],
+    "reprises_quand": {},  # {id élément: moment de la reprise anticipée}
     "liaisons_avant": {},
     "messages": [],
     "erreurs": [],
@@ -321,6 +322,7 @@ class Moteur:
                     if element and quand and quand > maintenant:
                         await self._couper(element, ctx, reprendre_photo=False)
                         self.session["reprises_faites"].remove(element_id)
+                        self.session["reprises_quand"].pop(element_id, None)
                 if not self.session["reprises_faites"]:
                     self.session["statut"] = ST_ABSENT
             self._abonner()
@@ -363,7 +365,7 @@ class Moteur:
             self.session.update(
                 statut=ST_ABSENT, depart=None, debut=maintenant.isoformat(),
                 plan={e["id"]: e for e in actifs}, ordre=[e["id"] for e in actifs],
-                photos={}, coupes=[], non_coupes=[], reprises_faites=[], erreurs=[],
+                photos={}, coupes=[], non_coupes=[], reprises_faites=[], reprises_quand={}, erreurs=[],
                 messages=[], volets_refermes=[], alarme=[], liaisons_avant={},
             )
             # Enregistré avant d'agir : une coupure de courant au milieu du départ laisse un séjour cohérent
@@ -486,6 +488,7 @@ class Moteur:
                 return
             await self._remettre(element, Context())
             self.session["reprises_faites"].append(element_id)
+            self.session["reprises_quand"][element_id] = dt_util.now().isoformat()
             self.session["statut"] = ST_REVEIL
             self._noter(J_REPRISE, self._nom(element))
             await self.store.async_save(self._a_sauver())
@@ -846,6 +849,16 @@ class Moteur:
         if ignorer and element["cible"]["type"] == "entite":
             self.ignorer([element["cible"]["entity_id"]])
         self._modifie()
+
+    def activer_categorie(self, categorie: str, actif: bool) -> int:
+        """Interrupteur d'une catégorie : tous ses éléments coupés ou tous gardés."""
+        n = 0
+        for element in self.elements:
+            if element["categorie"] == categorie and element.get("actif", True) != actif:
+                element["actif"] = actif
+                n += 1
+        self._modifie()
+        return n
 
     def ignorer(self, entites: list[str]) -> None:
         for entity_id in entites:
