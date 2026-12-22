@@ -35,6 +35,7 @@ Il fait partie de la même famille que [Protocole Alarme](https://github.com/ako
 - **Retour** à la date prévue ou anticipé : tout est remis comme avant, sauf les volets (laissés fermés) et l'alarme (laissée armée).
 - **Prolonger ou raccourcir** l'absence à tout moment : les reprises sont recalculées, ce qui avait repris trop tôt est recoupé.
 - **Départ programmé** à une date et une heure.
+- **Présence** (facultatif) : avec les personnes de la maison choisies, une arrivée avant la date de retour peut **demander** si vous êtes rentrés (notification avec boutons) ou **lancer le retour** ; à la date de retour, si personne n'est là, la maison peut **attendre votre arrivée** au lieu de tout remettre.
 - **Garde-fou des volets** : un volet qui s'ouvre pendant l'absence est refermé et vous êtes prévenu.
 - **Messages retenus** : pendant l'absence, les notifications non urgentes envoyées par `protocole_absent.notifier` sont gardées pour le résumé du retour.
 - **Rattrapage après une coupure** : départ, reprise ou retour passés pendant que Home Assistant était arrêté sont faits au redémarrage.
@@ -84,8 +85,21 @@ Chaque note de version indique **Redémarrage nécessaire : oui / non**.
 | ![Absent](docs/screenshots/absence_absent.png) | ![Réglages](docs/screenshots/reglages.png) | ![Sombre](docs/screenshots/sombre_absence.png) |
 
 - **Absence** : quand vous rentrez, départ maintenant ou programmé, résumé de ce qui sera coupé, **frise du séjour** (départ, reprises, retour), puis Partir. Pendant l'absence : compte à rebours, avancement du séjour, volets refermés, messages retenus, garde-fou, changement de date et « Je suis rentré ». Dernier séjour et journal.
-- **Maison** : ce qui est coupé, classé par catégorie, avec un interrupteur par catégorie. Chaque élément affiche son action et sa reprise ; un toucher ouvre son réglage. Les appareils trouvés par l'analyse attendent votre validation en haut de la liste.
-- **Réglages** : intégrations liées, garde-fou des volets, retour et résumé, notifications, entités.
+- **Maison** : ce qui est coupé, classé par catégorie, avec un interrupteur par catégorie. Chaque élément affiche ce qu'il fait **au départ** et ce qu'il devient **au retour** (remis à l'arrivée, X h avant, la veille, ou laissé tel quel) ; un toucher ouvre son réglage. Les appareils trouvés par l'analyse attendent votre validation en haut de la liste.
+- **Réglages** : intégrations liées, garde-fou des volets, présence, retour et résumé, notifications, entités.
+
+### Présence
+
+| Réglages | Retour en attente |
+|:---:|:---:|
+| ![Présence](docs/screenshots/presence.png) | ![Attente](docs/screenshots/attente.png) |
+
+Cochez les personnes suivies (`person.*`), puis choisissez :
+
+- **Si quelqu'un arrive avant la date de retour** : ne rien faire, **me demander** (conseillé : une notification propose « Je suis rentré » ou « Pas encore »), ou revenir tout de suite. Dans l'heure qui suit le départ, une arrivée est toujours seulement demandée (clés oubliées…).
+- **À la date de retour, si personne n'est là** : revenir quand même, ou **attendre une arrivée** : la maison reste en pause, vous êtes prévenu, et tout repart dès qu'une personne suivie arrive (ou avec « Je suis rentré »). Changer la date de retour sort de l'attente.
+
+Les boutons des notifications ne s'affichent que dans l'application mobile Home Assistant (destinataires `notify.mobile_app_*`). Si aucune personne suivie n'a d'état connu (localisation indisponible), le retour a lieu à la date prévue. Les reprises anticipées se font toujours à l'heure prévue.
 
 Chaque élément a une action au départ :
 
@@ -165,7 +179,7 @@ state: "off"
 
 ## Sécurité et limites
 
-- **L'alarme n'est jamais désarmée** et **les volets ne sont jamais rouverts** automatiquement au retour.
+- **L'alarme n'est jamais désarmée** et **les volets ne sont jamais rouverts** automatiquement au retour, même quand le retour vient d'une arrivée détectée.
 - Si l'alarme demande un code pour être armée, l'armement échoue : il est noté dans le journal et le résumé.
 - **Garde-fou des volets** : une ouverture faite depuis Home Assistant par un utilisateur est respectée (Home Assistant sait qui l'a demandée). Une ouverture par télécommande, interrupteur ou programmation d'une autre application ne peut pas être distinguée : le volet est refermé. Au-delà de 3 réouvertures en une heure, le volet n'est plus refermé et vous êtes prévenu.
 - La **détection automatique** repose sur le type des entités et sur leurs noms (ex. « prise », « cumulus », « guest ») : vérifiez la liste avant de partir.
@@ -192,6 +206,7 @@ It belongs to the same family as [Protocole Alarme](https://github.com/akoonet-h
 - **Return** on the planned date or early: everything is restored, except shutters (left closed) and the alarm (left armed).
 - **Extend or shorten** the absence at any time: restarts are recalculated, what restarted too early is paused again.
 - **Scheduled departure** at a date and time.
+- **Presence** (optional): with the people of the house you choose, an arrival before the return date can **ask** whether you are back (notification with buttons) or **start the return**; on the return date, if nobody is home, the house can **wait for your arrival** instead of restoring everything.
 - **Shutter guard**: a shutter that opens while away is closed again and you are notified.
 - **Held messages**: while away, non-urgent notifications sent with `protocole_absent.notifier` are kept for the return summary.
 - **Catch-up after a power cut**: a departure, restart or return missed while Home Assistant was off happens at startup.
@@ -235,8 +250,17 @@ Each release note says **Restart needed: yes / no**.
 The screenshots above show each tab (French interface; the panel follows your Home Assistant language and theme, light or dark).
 
 - **Away**: when you come back, leave now or schedule the departure, summary of what will be paused, **stay timeline** (departure, restarts, return), then Leave. While away: countdown, stay progress, shutters closed again, held messages, shutter guard, date change and “I'm home”. Last stay and log.
-- **Home**: what is paused, by category, with a switch per category. Each item shows its action and restart; a tap opens its settings. Devices found by the analysis wait for your confirmation at the top of the list.
-- **Settings**: linked integrations, shutter guard, return and summary, notifications, entities.
+- **Home**: what is paused, by category, with a switch per category. Each item shows what it does **on departure** and what becomes of it **on return** (restored on arrival, X h before, the day before, or left as it is); a tap opens its settings. Devices found by the analysis wait for your confirmation at the top of the list.
+- **Settings**: linked integrations, shutter guard, presence, return and summary, notifications, entities.
+
+### Presence
+
+Tick the people to follow (`person.*`), then choose:
+
+- **If someone arrives before the return date**: do nothing, **ask me** (recommended: a notification offers “I'm back” or “Not yet”), or return right away. Within an hour after departure, an arrival is always only asked about (forgotten keys…).
+- **On the return date, if nobody is home**: return anyway, or **wait for an arrival**: the house stays paused, you are notified, and everything restarts as soon as a followed person arrives (or with “I'm back”). Changing the return date ends the wait.
+
+Notification buttons only show in the Home Assistant mobile app (`notify.mobile_app_*` recipients). If no followed person has a known state (location unavailable), the return happens on the planned date. Early restarts always happen at the planned time.
 
 | Entity type | Possible actions |
 |---|---|
@@ -308,7 +332,7 @@ state: "off"
 
 ## Security and limitations
 
-- **The alarm is never disarmed** and **shutters are never reopened** automatically on return.
+- **The alarm is never disarmed** and **shutters are never reopened** automatically on return, even when the return comes from a detected arrival.
 - If the alarm needs a code to arm, arming fails: it is logged and shown in the summary.
 - **Shutter guard**: an opening made from Home Assistant by a user is allowed (Home Assistant knows who asked). An opening by remote, wall switch or another app's schedule cannot be told apart: the shutter is closed again. After 3 reopenings within an hour, the shutter is left alone and you are notified.
 - **Automatic detection** relies on entity types and names (e.g. “plug”, “water heater”, “guest”): check the list before leaving.

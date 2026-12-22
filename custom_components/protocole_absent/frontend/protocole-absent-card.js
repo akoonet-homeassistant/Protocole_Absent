@@ -17,6 +17,8 @@ const STYLE = `
   ha-card.vide .rond { background: var(--pa-fond); color: var(--pa-gris); }
   .rond ha-icon { --mdc-icon-size: 26px; }
   ha-card.programme .rond { background: var(--pa-carte); color: var(--pa-orange); }
+  ha-card.attente { background: var(--pa-teinte-bleu); }
+  ha-card.attente .rond { background: var(--pa-carte); color: var(--pa-bleu); }
   .compte { font-size: 30px; font-weight: 600; line-height: 1; }
   .nom { font-size: 15px; font-weight: 500; } .sous { font-size: 12px; color: var(--pa-gris); line-height: 1.35; }
   ha-card.actif .sous { color: #fff; opacity: .92; }
@@ -101,6 +103,10 @@ class ProtocoleAbsentCard extends HTMLElement {
       Object.assign(contenu, {
         classe: "programme", haut: { icone: "mdi:calendar-clock" }, nom: nom || this.t("titre_programme"),
         sous: this.t("prog_sous", { d: formatDate(this._hass, s.depart), r: formatDate(this._hass, s.retour) }),
+      });
+    } else if ((s.statut === "absent" || s.statut === "reveil") && s.attente) {
+      Object.assign(contenu, {
+        classe: "attente", haut: { icone: "mdi:account-clock-outline" }, nom: nom || this.t("titre_attente"), sous: this.t("attente_sous"),
       });
     } else if (s.statut === "absent" || s.statut === "reveil") {
       const debut = new Date(s.debut || Date.now()).getTime();

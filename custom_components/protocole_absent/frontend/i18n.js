@@ -28,6 +28,7 @@ export const TEXTES = {
     "j.depart": "Départ", "j.retour": "Retour", "j.reprise": "Reprise anticipée", "j.erreur": "Erreur", "j.volet_referme": "Volet refermé",
     "j.prolonge": "Date de retour changée", "j.alarme": "Alarme déclenchée", "j.message": "Message retenu", "j.programme": "Départ programmé",
     "j.annule": "Départ annulé", "r.date": "date prévue", "r.manuel": "retour anticipé", "r.service": "service",
+    "j.arrivee": "Arrivée", "j.attente": "Retour en attente", "r.arrivee": "arrivée à la maison", "r.notification": "depuis la notification",
     pas_de_liaison: "aucune intégration liée",
     // éléments
     propositions: "À valider", propositions_desc: "Trouvé automatiquement. Rien n'est coupé tant que vous ne l'avez pas ajouté.",
@@ -103,13 +104,26 @@ export const TEXTES = {
     f_relance: "{l} relancé(s)", f_retour: "Retour, tout est remis", f_fait: "fait",
     partir_n: "Partir · {n} jour(s)", partir_court: "Partir", programmer_n: "Programmer · départ {d}",
     confirmer_depart: "Confirmer le départ ?", changer_retour: "Changer la date de retour", maj: "Mettre à jour",
+    f_retour_attente: "Retour prévu · personne à la maison", f_arrivee: "À votre arrivée", f_arrivee_texte: "Retour, tout est remis",
+    titre_attente: "Retour en attente", attente_sous: "Personne à la maison · tout repart à votre arrivée",
+    attente_depuis: "Personne à la maison depuis le {d}. Tout repart dès votre arrivée.",
+    sec_presence: "Présence", presence_desc: "Protocole Absent peut suivre l'arrivée des personnes de la maison.",
+    personnes_suivies: "Personnes suivies", aucune_personne: "Aucune personne dans Home Assistant.",
+    arrivee_titre: "Si quelqu'un arrive avant la date de retour", arrivee_rien: "Ne rien faire", arrivee_demander: "Me demander", arrivee_auto: "Revenir tout de suite",
+    arrivee_rien_desc: "La maison reste en pause jusqu'à la date prévue.",
+    arrivee_demander_desc: "Une notification propose « Je suis rentré » ou « Pas encore ». Conseillé : une erreur de localisation ne réveille pas la maison.",
+    arrivee_auto_desc: "Le retour se lance dès qu'une personne suivie arrive à la maison.",
+    absente_titre: "À la date de retour, si personne n'est là", absente_revenir: "Revenir quand même", absente_attendre: "Attendre une arrivée",
+    absente_revenir_desc: "Tout repart à la date prévue, même sans personne à la maison.",
+    absente_attendre_desc: "La maison reste en pause jusqu'à l'arrivée d'une personne suivie, et vous êtes prévenu.",
+    presence_note: "L'alarme n'est jamais désarmée et les volets ne sont pas rouverts. Les reprises anticipées (heures avant, la veille, date fixe) se font à l'heure prévue.",
     pret_n: "Mode absent prêt · {n} éléments", pret_1: "Mode absent prêt · 1 élément",
     titre_repos: "À la maison", titre_programme: "Départ programmé", titre_absent: "Absent", titre_vide: "Mode absent",
     prog_sous: "Le {d} · retour le {r}", etape: "{n} · {d}",
     nouveaux_trouves: "{n} appareil(s) trouvé(s) à valider", voir: "Voir", ajouter_element: "Ajouter un élément",
     au_depart: "Au départ", ne_pas_toucher: "Ne pas toucher", reste_coupe: "Reste coupé",
     au_retour: "Au retour", h_avant: "{h} h avant", remettre: "Remettre comme avant", quand: "Quand ?", a_larrivee: "À mon arrivée",
-    heures_avant_arrivee: "Heures avant l'arrivée", laisser_eteint: "Laisser éteint", laisser_ferme: "Laisser fermé", laisser_pause: "Laisser en pause",
+    heures_avant_arrivee: "Heures avant l'arrivée", remettre_arrivee: "Remis à l'arrivée", remettre_h: "Remis {h} h avant", remettre_veille: "Remis la veille {h}", remettre_le: "Remis le {d}", reste_hg: "Reste en hors-gel", pas_remis: "Pas remis", laisser_eteint: "Laisser éteint", laisser_ferme: "Laisser fermé", laisser_pause: "Laisser en pause",
     laisser_hg: "Laisser en hors-gel", ne_pas_remettre: "Ne pas remettre", la_veille: "La veille", date_fixe_court: "Date fixe",
     plus_options: "Plus d'options", moins_options: "Moins d'options", retirer_liste: "Retirer de la liste", termine: "Terminé",
     sec_liaisons: "Intégrations liées", sec_retour: "Retour et résumé",
@@ -146,6 +160,7 @@ export const TEXTES = {
     "j.depart": "Departure", "j.retour": "Return", "j.reprise": "Early restart", "j.erreur": "Error", "j.volet_referme": "Shutter closed again",
     "j.prolonge": "Return date changed", "j.alarme": "Alarm triggered", "j.message": "Message held", "j.programme": "Departure scheduled",
     "j.annule": "Departure cancelled", "r.date": "planned date", "r.manuel": "early return", "r.service": "service",
+    "j.arrivee": "Arrival", "j.attente": "Return on hold", "r.arrivee": "arrival home", "r.notification": "from the notification",
     pas_de_liaison: "no linked integration",
     propositions: "To confirm", propositions_desc: "Found automatically. Nothing is paused until you add it.",
     tout_ajouter: "Add all (except “to check”)", analyser: "Analyse", ajouter: "Add", ignorer: "Ignore",
@@ -215,13 +230,26 @@ export const TEXTES = {
     f_relance: "{l} restarted", f_retour: "Return, everything restored", f_fait: "done",
     partir_n: "Leave · {n} day(s)", partir_court: "Leave", programmer_n: "Schedule · leaving {d}",
     confirmer_depart: "Confirm departure?", changer_retour: "Change the return date", maj: "Update",
+    f_retour_attente: "Planned return · nobody home", f_arrivee: "When you arrive", f_arrivee_texte: "Return, everything restored",
+    titre_attente: "Return on hold", attente_sous: "Nobody home · everything restarts when you arrive",
+    attente_depuis: "Nobody home since {d}. Everything restarts as soon as you arrive.",
+    sec_presence: "Presence", presence_desc: "Protocole Absent can follow when the people of the house arrive.",
+    personnes_suivies: "People followed", aucune_personne: "No person in Home Assistant.",
+    arrivee_titre: "If someone arrives before the return date", arrivee_rien: "Do nothing", arrivee_demander: "Ask me", arrivee_auto: "Return right away",
+    arrivee_rien_desc: "The house stays paused until the planned date.",
+    arrivee_demander_desc: "A notification offers “I'm back” or “Not yet”. Recommended: a location error does not wake the house.",
+    arrivee_auto_desc: "The return starts as soon as a followed person gets home.",
+    absente_titre: "On the return date, if nobody is home", absente_revenir: "Return anyway", absente_attendre: "Wait for an arrival",
+    absente_revenir_desc: "Everything restarts on the planned date, even with nobody home.",
+    absente_attendre_desc: "The house stays paused until a followed person arrives, and you are notified.",
+    presence_note: "The alarm is never disarmed and shutters are not reopened. Early restarts (hours before, day before, fixed date) happen at the planned time.",
     pret_n: "Away mode ready · {n} items", pret_1: "Away mode ready · 1 item",
     titre_repos: "At home", titre_programme: "Departure scheduled", titre_absent: "Away", titre_vide: "Away mode",
     prog_sous: "On {d} · back on {r}", etape: "{n} · {d}",
     nouveaux_trouves: "{n} device(s) found to confirm", voir: "Show", ajouter_element: "Add an item",
     au_depart: "On departure", ne_pas_toucher: "Leave as is", reste_coupe: "Stays off",
     au_retour: "On return", h_avant: "{h} h before", remettre: "Restore as before", quand: "When?", a_larrivee: "When I arrive",
-    heures_avant_arrivee: "Hours before arrival", laisser_eteint: "Leave off", laisser_ferme: "Leave closed", laisser_pause: "Leave paused",
+    heures_avant_arrivee: "Hours before arrival", remettre_arrivee: "Restored on arrival", remettre_h: "Restored {h} h before", remettre_veille: "Restored day before {h}", remettre_le: "Restored on {d}", reste_hg: "Stays on frost protection", pas_remis: "Not restored", laisser_eteint: "Leave off", laisser_ferme: "Leave closed", laisser_pause: "Leave paused",
     laisser_hg: "Leave on frost protection", ne_pas_remettre: "Don't restore", la_veille: "Day before", date_fixe_court: "Fixed date",
     plus_options: "More options", moins_options: "Fewer options", retirer_liste: "Remove from the list", termine: "Done",
     sec_liaisons: "Linked integrations", sec_retour: "Return and summary",
@@ -324,8 +352,10 @@ export function frise(hass, d, reprises, retourIso, departIso) {
     const libelle = g.noms.length > 2 ? `${t(`cat.${g.categorie}`)} (${g.noms.length})` : g.noms.join(", ");
     items.push({ quand: g.quand, texte: t("f_relance", { l: libelle }), couleur: "orange", fait: !!g.fait });
   }
-  items.push({ quand: retourIso, texte: t("f_retour"), couleur: "vert", fait: false });
-  const cle = (i) => (i.titre ? -Infinity : new Date(i.quand || 0).getTime());
+  const attente = d.session?.attente;
+  items.push({ quand: retourIso, texte: t(attente ? "f_retour_attente" : "f_retour"), couleur: attente ? "bleu" : "vert", fait: false });
+  if (attente) items.push({ quand: null, titre: t("f_arrivee"), texte: t("f_arrivee_texte"), couleur: "vert", fait: false, fin: true });
+  const cle = (i) => (i.fin ? Infinity : i.titre ? -Infinity : new Date(i.quand || 0).getTime());
   items.sort((a, b) => cle(a) - cle(b));
   return `<ol class="frise">${items.map((i) => `<li class="${i.fait ? "fait" : ""}"><span class="point ${esc(i.couleur)}"></span>
     <b>${esc(i.titre || formatDate(hass, i.quand))}</b><span>${esc(i.texte)}${i.fait ? ` · ${esc(t("f_fait"))}` : ""}</span></li>`).join("")}</ol>`;
@@ -338,5 +368,5 @@ export const STYLE_FRISE = `
   .frise li b { font-weight: 500; } .frise li span { color: var(--pa-gris); }
   .frise li.fait { opacity: .55; }
   .frise .point { position: absolute; left: -18px; top: 4px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--pa-carte); }
-  .point.rouge { background: var(--pa-rouge); } .point.orange { background: var(--pa-orange); } .point.vert { background: var(--pa-vert); }
+  .point.rouge { background: var(--pa-rouge); } .point.orange { background: var(--pa-orange); } .point.vert { background: var(--pa-vert); } .point.bleu { background: var(--pa-bleu); }
 `;

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "protocole_absent"
-VERSION = "2026.12.7"
+VERSION = "2026.12.8"
 NOM_APPAREIL = "Protocole Absent"
 
 PANEL_URL = "protocole-absent"
@@ -106,6 +106,14 @@ J_ALARME = "alarme"
 J_MESSAGE = "message"
 J_PROGRAMME = "programme"
 J_ANNULE = "annule"
+J_ARRIVEE = "arrivee"
+J_ATTENTE = "attente"
+
+# Présence : boutons des notifications de l'application mobile
+ACTION_RENTRE = "PROTOCOLE_ABSENT_RENTRE"
+ACTION_PAS_ENCORE = "PROTOCOLE_ABSENT_PAS_ENCORE"
+PRESENCE_ARRIVEE = ["rien", "demander", "auto"]
+PRESENCE_ABSENTE = ["revenir", "attendre"]
 
 # ---------------------------------------------------------------- intégrations liées
 LS_DOMAINE = "lights_simulator"

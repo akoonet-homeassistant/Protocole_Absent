@@ -135,11 +135,13 @@ class ProtocoleAbsentPanel extends HTMLElement {
   }
   _texteReprise(el) {
     const r = el.reprise || { mode: "retour" };
-    if (r.mode === "heures_avant") return this.t("h_avant", { h: r.heures || 4 });
-    if (r.mode === "veille") return `${this.t("la_veille")} ${r.heure || "06:30"}`;
-    if (r.mode === "fixe") return formatDate(this._hass, r.date);
-    if (r.mode === "aucune") return this.t({ eteindre: "reste_eteint", fermer: "reste_ferme", pause: "reste_pause" }[el.action] || "reste_coupe");
-    return this.t("au_retour");
+    if (r.mode === "aucune" || !this._restaurable(el)) {
+      return this.t({ eteindre: "reste_eteint", fermer: "reste_ferme", pause: "reste_pause", hors_gel: "reste_hg" }[el.action] || "pas_remis");
+    }
+    if (r.mode === "heures_avant") return this.t("remettre_h", { h: r.heures || 4 });
+    if (r.mode === "veille") return this.t("remettre_veille", { h: r.heure || "06:30" });
+    if (r.mode === "fixe") return this.t("remettre_le", { d: formatDate(this._hass, r.date) });
+    return this.t("remettre_arrivee");
   }
   _cat(c) { return CATEGORIES.find(([x]) => x === c) || ["autres", "mdi:shape-outline", "gris"]; }
   _restaurable(el) { return el.action === "personnalisee" ? !!el.perso?.reprise : !NON_RESTAURABLES.has(el.domaine); }
@@ -274,7 +276,9 @@ class ProtocoleAbsentPanel extends HTMLElement {
             <ha-icon class="chevron" icon="${ouvert ? "mdi:chevron-up" : "mdi:chevron-down"}"></ha-icon></button>
           ${this._admin ? `<button class="sw ${actifs ? "on" : ""}" data-a="categorie" data-v="${esc(c)}" data-actif="${actifs ? "0" : "1"}" role="switch"
             aria-checked="${actifs ? "true" : "false"}" aria-label="${esc(this.t("categorie_tout", { c: this.t(`cat.${c}`) }))}"><span></span></button>` : ""}</div>
-        ${ouvert ? `<div class="liste">${liste.map((e) => this._ligneElement(e)).join("")}</div>` : ""}</section>`;
+        ${ouvert ? `<div class="liste"><div class="ligne entete-col" aria-hidden="true"><span class="noms"></span><div class="chips">
+          <span><ha-icon icon="mdi:logout"></ha-icon>${esc(this.t("au_depart"))}</span><span><ha-icon icon="mdi:home-import-outline"></ha-icon>${esc(this.t("au_retour"))}</span></div></div>
+          ${liste.map((e) => this._ligneElement(e)).join("")}</div>` : ""}</section>`;
     }).join("");
     if (this._admin) html += `<button class="btn pointille" data-a="nouveau"><ha-icon icon="mdi:plus"></ha-icon>${esc(this.t("ajouter_element"))}</button>`;
     if (this._admin && d.ignores.length) {
@@ -300,9 +304,12 @@ class ProtocoleAbsentPanel extends HTMLElement {
 
   _ligneElement(el) {
     const anticipe = ANTICIPEES.includes(el.reprise?.mode);
+    const depart = (t) => `<span class="chip" title="${esc(this.t("au_depart"))}"><ha-icon icon="mdi:logout"></ha-icon>${esc(t)}</span>`;
+    const retour = (t, c = "") => `<span class="chip ${c}" title="${esc(this.t("au_retour"))}"><ha-icon icon="mdi:home-import-outline"></ha-icon>${esc(t)}</span>`;
+    const remis = el.actif !== false && this._restaurable(el) && el.reprise?.mode !== "aucune";
     const pastilles = el.actif === false
-      ? `<span class="chip">${esc(this.t("ne_pas_toucher"))}</span>`
-      : `<span class="chip">${esc(this._texteAction(el))}</span>${this._restaurable(el) || el.reprise?.mode === "aucune" ? `<span class="chip ${anticipe ? "orange" : ""}">${esc(this._texteReprise(el))}</span>` : ""}`;
+      ? depart(this.t("ne_pas_toucher")) + retour("—", "vide")
+      : depart(this._texteAction(el)) + retour(this._texteReprise(el), remis ? (anticipe ? "orange" : "vert") : "");
     const sous = el.cible.type !== "entite" ? this.t("n_entites", { n: el.n_entites }) : "";
     return `<div class="ligne element ${el.actif === false ? "eteint" : ""}" ${this._admin ? `data-a="fiche" data-id="${esc(el.id)}" role="button" tabindex="0"` : ""}>
       <ha-icon class="ic-el" icon="${esc(ICONES_DOMAINE[el.domaine] || this._cat(el.categorie)[1])}"></ha-icon>
@@ -428,6 +435,9 @@ class ProtocoleAbsentPanel extends HTMLElement {
   _choix(cheminR, valeur, options, titre) {
     return `<label class="champ">${esc(titre)}<select data-r="${esc(cheminR)}" ${this._admin ? "" : "disabled"}>${options.map(([v, l]) => `<option value="${esc(v)}" ${String(valeur ?? "") === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
   }
+  _segments(cheminR, valeur, options) {
+    return `<div class="segments">${options.map(([v, l]) => `<button data-a="reglage_v" data-r="${esc(cheminR)}" data-v="${esc(v)}" class="${String(valeur) === String(v) ? "on" : ""}" ${this._admin ? "" : "disabled"}>${esc(l)}</button>`).join("")}</div>`;
+  }
   _etatAlarme(etat) {
     try { return this._hass.formatEntityState({ entity_id: "alarm_control_panel.x", state: etat, attributes: {} }); } catch (e) { return etat; }
   }
@@ -465,6 +475,19 @@ class ProtocoleAbsentPanel extends HTMLElement {
     const garde = `<p class="sous">${esc(this.t("garde_desc"))}</p>${this._interrupteur("volets.garde", v.garde, this.t("garde_actif"))}
       ${this._interrupteur("volets.respecter_utilisateur", v.respecter_utilisateur, this.t("respecter"), this.t("respecter_desc"))}
       ${this._interrupteur("volets.prevenir", v.prevenir, this.t("prevenir"))}`;
+    const pr = r.presence || { personnes: [], arrivee: "demander", personne_absente: "revenir" };
+    const suivies = new Set(pr.personnes || []);
+    const personnes = Object.keys(this._hass.states).filter((x) => x.startsWith("person.")).sort();
+    const presence = `<p class="sous">${esc(this.t("presence_desc"))}</p>
+      <div class="sous-titre">${esc(this.t("personnes_suivies"))}</div>
+      ${personnes.length ? personnes.map((x) => `<label class="case"><input type="checkbox" data-personne="${esc(x)}" ${suivies.has(x) ? "checked" : ""} ${this._admin ? "" : "disabled"}><span>${esc(this._nomEntite(x))}</span></label>`).join("") : `<p class="sous">${esc(this.t("aucune_personne"))}</p>`}
+      ${suivies.size ? `<div class="sous-titre">${esc(this.t("arrivee_titre"))}</div>
+      ${this._segments("presence.arrivee", pr.arrivee, [["rien", this.t("arrivee_rien")], ["demander", this.t("arrivee_demander")], ["auto", this.t("arrivee_auto")]])}
+      <p class="sous">${esc(this.t(`arrivee_${pr.arrivee}_desc`))}</p>
+      <div class="sous-titre">${esc(this.t("absente_titre"))}</div>
+      ${this._segments("presence.personne_absente", pr.personne_absente, [["revenir", this.t("absente_revenir")], ["attendre", this.t("absente_attendre")]])}
+      <p class="sous">${esc(this.t(`absente_${pr.personne_absente}_desc`))}</p>
+      <p class="sous note">${esc(this.t("presence_note"))}</p>` : ""}`;
     const retour = `<label class="champ court">${esc(this.t("heure_defaut"))}<input type="time" data-r="retour.heure" value="${esc(r.retour.heure)}" ${this._admin ? "" : "disabled"}></label>
       <p class="sous">${esc(this.t("heure_defaut_desc"))}</p>${this._interrupteur("retour.resume", r.retour.resume, this.t("resume"))}`;
     const cibles = new Set(r.notifications.cibles || []);
@@ -481,6 +504,7 @@ class ProtocoleAbsentPanel extends HTMLElement {
     return `${this._admin ? "" : this._bandeaux()}<div class="grille">
       ${this._section("liaisons", "mdi:puzzle-outline", "violet", this.t("sec_liaisons"), liaisons, true)}
       ${this._section("garde", "mdi:window-shutter-alert", "bleu", this.t("garde"), garde, true)}
+      ${this._section("presence", "mdi:account-multiple-outline", "bleu", this.t("sec_presence"), presence, true)}
       ${this._section("retour", "mdi:home-import-outline", "vert", this.t("sec_retour"), retour)}
       ${this._section("notifs", "mdi:bell-outline", "orange", this.t("notifications"), notifs)}
       ${this._section("entites", "mdi:format-list-bulleted", "gris", this.t("onglet_entites"), entites)}
@@ -517,6 +541,7 @@ class ProtocoleAbsentPanel extends HTMLElement {
       case "categorie": await this._envoyer("categorie", { categorie: b.dataset.v, actif: b.dataset.actif === "1" }); return;
       case "masquer_encart": await this._envoyer("reglages", { reglages: { encart_liaisons: false } }); return;
       case "vider": await this._envoyer("vider", {}); return;
+      case "reglage_v": await this._envoyer("reglages", { reglages: chemin(b.dataset.r, b.dataset.v) }, this.t("enregistre")); return;
       case "reglage": await this._envoyer("reglages", { reglages: chemin(b.dataset.r, b.dataset.v === "1") }, this.t("enregistre")); return;
       case "fiche": this._fiche = copie(this._element(id)); this._ouverts.delete("plus"); this._dessiner(); return;
       case "nouveau": this._fiche = this._nouveau(); this._recherche = ""; this._ouverts.delete("plus"); this._dessiner(); this._focusRecherche = true; this._dessiner(); return;
@@ -623,6 +648,11 @@ class ProtocoleAbsentPanel extends HTMLElement {
       await this._envoyer("reglages", { reglages: chemin(t.dataset.r, v) }, this.t("enregistre"));
       return;
     }
+    if (t.dataset.personne) {
+      const personnes = [...this.shadowRoot.querySelectorAll("[data-personne]")].filter((c) => c.checked).map((c) => c.dataset.personne);
+      await this._envoyer("reglages", { reglages: { presence: { personnes } } }, this.t("enregistre"));
+      return;
+    }
     if (t.dataset.cible) {
       const cibles = [...this.shadowRoot.querySelectorAll("[data-cible]")].filter((c) => c.checked).map((c) => c.dataset.cible);
       await this._envoyer("reglages", { reglages: { notifications: { cibles } } }, this.t("enregistre"));
@@ -677,9 +707,14 @@ const STYLE = `
   .ligne.element:hover { background: var(--pa-doux); }
   .ligne.element.eteint { opacity: .6; }
   .ic-el { color: var(--pa-gris); flex: none; }
-  .chips { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: 55%; }
-  .chip { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--pa-doux); color: var(--pa-texte); white-space: nowrap; }
-  .chip.orange { background: var(--pa-teinte-orange); }
+  .chips { display: grid; grid-template-columns: 150px 190px; gap: 6px; flex: none; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 3px 9px 3px 7px; border-radius: 999px; background: var(--pa-doux); color: var(--pa-texte);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; justify-self: start; max-width: 100%; box-sizing: border-box; }
+  .chip ha-icon { --mdc-icon-size: 14px; color: var(--pa-gris); flex: none; }
+  .chip.orange { background: var(--pa-teinte-orange); } .chip.vert { background: var(--pa-teinte-vert); } .chip.vide { background: none; color: var(--pa-gris); }
+  .entete-col { padding-top: 0; padding-bottom: 2px; border: none; min-height: 0; }
+  .entete-col .chips span { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--pa-gris); padding-left: 7px; }
+  .entete-col .chips ha-icon { --mdc-icon-size: 14px; }
   .tag { font-size: 11px; font-weight: 600; border-radius: 999px; padding: 2px 8px; background: var(--pa-doux); white-space: nowrap; }
   .tag.orange { background: var(--pa-teinte-orange); } .tag.rouge { background: var(--pa-teinte-rouge); color: var(--pa-rouge); }
   .pret { display: inline-flex; align-items: center; gap: 4px; color: var(--pa-vert); font-size: 13px; font-weight: 500; white-space: nowrap; } .pret ha-icon { --mdc-icon-size: 18px; }
@@ -707,6 +742,8 @@ const STYLE = `
   textarea { padding: 10px 12px; resize: vertical; } textarea.code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
   .deux { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .titre-bloc { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--pa-gris); margin-top: 6px; }
+  .sous-titre { font-size: 14px; font-weight: 500; margin-top: 16px; margin-bottom: 2px; }
+  .note { border-left: 3px solid var(--pa-trait); padding-left: 10px; margin-top: 14px; }
   .sous-bloc { font-size: 13px; color: var(--pa-gris); margin-top: -2px; }
   .segments { display: flex; flex-wrap: wrap; gap: 8px; }
   .segments button { min-height: 42px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--pa-trait); background: var(--pa-carte); color: var(--pa-texte);
@@ -732,7 +769,9 @@ const STYLE = `
   .toast.erreur { background: var(--pa-rouge); color: #fff; }
   .pied-version { text-align: center; font-size: 12px; color: var(--pa-gris); margin: 4px 0 0; }
   @media (min-width: 700px) { .fiche { bottom: 50%; transform: translate(-50%, 50%); border-radius: 20px; } @keyframes monte { from { opacity: 0; } to { opacity: 1; } } }
-  @media (max-width: 520px) { main { padding: 12px; } .deux { grid-template-columns: 1fr; } .chips { max-width: 50%; } }
+  @media (max-width: 520px) { main { padding: 12px; } .deux { grid-template-columns: 1fr; }
+    .ligne.element { flex-wrap: wrap; } .ligne.element .chips { grid-template-columns: 1fr 1fr; width: 100%; padding-left: 34px; box-sizing: border-box; }
+    .entete-col { display: none; } }
 `;
 
 customElements.define("protocole-absent-panel", ProtocoleAbsentPanel);

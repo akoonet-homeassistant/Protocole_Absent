@@ -38,7 +38,8 @@ const STYLE = `
   .btn.discret { border: 0; background: none; color: var(--pa-gris); min-height: 40px; font-size: 14px; }
   .btn:disabled { opacity: .5; cursor: default; }
   .heros { display: flex; align-items: center; gap: 16px; padding: 16px; border-radius: 18px; }
-  .heros.rouge { background: var(--pa-teinte-rouge); } .heros.orange { background: var(--pa-teinte-orange); }
+  .heros.rouge { background: var(--pa-teinte-rouge); } .heros.orange { background: var(--pa-teinte-orange); } .heros.bleu { background: var(--pa-teinte-bleu); }
+  .heros.bleu .gros { color: var(--pa-bleu); }
   .heros .gros { width: 72px; height: 72px; border-radius: 50%; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--pa-carte); }
   .heros .gros b { font-size: 26px; font-weight: 600; line-height: 1; } .heros .gros small { font-size: 11px; color: var(--pa-gris); margin-top: 2px; }
   .heros.rouge .gros b { color: var(--pa-rouge); } .heros.orange .gros { color: var(--pa-orange); }
@@ -279,10 +280,15 @@ class ProtocoleAbsentDepart extends HTMLElement {
       s.erreurs.length ? ["mdi:alert-circle-outline", this.t("erreurs", { n: s.erreurs.length }), "rouge"] : null,
     ].filter(Boolean);
     const jours = joursAvant(s.retour);
-    return `<div class="heros rouge"><div class="gros"><b>${esc(jours)}</b><small>${esc(this.t("jours_court"))}</small></div>
+    const heros = s.attente
+      ? `<div class="heros bleu"><div class="gros"><ha-icon icon="mdi:account-clock-outline" style="--mdc-icon-size:34px"></ha-icon></div>
+        <div style="flex:1;min-width:0"><div class="t">${esc(this.t("titre_attente"))}</div>
+        <div class="s">${esc(this.t("attente_depuis", { d: formatDate(this._hass, s.attente) }))}</div></div></div>`
+      : `<div class="heros rouge"><div class="gros"><b>${esc(jours)}</b><small>${esc(this.t("jours_court"))}</small></div>
         <div style="flex:1;min-width:0"><div class="t">${esc(this.t("absent_jusqu", { d: formatDate(this._hass, s.retour) }))}</div>
         ${s.par ? `<div class="s">${esc(this.t("par", { p: s.par }))}</div>` : ""}
-        <div class="barre" role="progressbar" aria-valuenow="${Number(avance)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Number(avance)}%"></i></div></div></div>
+        <div class="barre" role="progressbar" aria-valuenow="${Number(avance)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Number(avance)}%"></i></div></div></div>`;
+    return `${heros}
       ${puces.length ? `<div class="puces">${puces.map(([i, t, c]) => `<span class="puce ${esc(c)}"><ha-icon icon="${esc(i)}"></ha-icon>${esc(t)}</span>`).join("")}</div>` : ""}
       ${this._tuiles()}
       <div class="titre-bloc">${esc(this.t("votre_sejour"))}</div>

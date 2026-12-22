@@ -37,8 +37,12 @@ from .const import (
     ELEMENTS_MAX,
     ETATS_ARMES,
     FORMAT_STOCKAGE,
+    ACTION_PAS_ENCORE,
+    ACTION_RENTRE,
     J_ALARME,
     J_ANNULE,
+    J_ARRIVEE,
+    J_ATTENTE,
     J_DEPART,
     J_ERREUR,
     J_MESSAGE,
@@ -75,6 +79,8 @@ REGLAGES_DEFAUT: dict[str, Any] = {
     "retour": {"heure": "00:00", "resume": True},
     "notifications": {"cibles": ["persistent_notification"], "retenir": True},
     "encart_liaisons": True,  # encart « Pour aller plus loin » du premier lancement
+    # Présence : personnes suivies, arrivée avant la date de retour, personne à la maison à la date de retour
+    "presence": {"personnes": [], "arrivee": "demander", "personne_absente": "revenir"},
 }
 
 SESSION_VIDE: dict[str, Any] = {
@@ -95,7 +101,13 @@ SESSION_VIDE: dict[str, Any] = {
     "erreurs": [],
     "volets_refermes": [],
     "alarme": [],
+    "attente": None,  # date de retour atteinte sans personne à la maison : en attente d'une arrivée
+    "arrivee_demandee": None,  # dernière notification « Êtes-vous rentrés ? »
 }
+
+DEMANDE_PAUSE = timedelta(minutes=30)  # pas deux notifications d'arrivée en moins de 30 min
+DEPART_RECENT = timedelta(hours=1)  # juste après le départ, une arrivée est seulement demandée (oubli de clés…)
+ETATS_INCONNUS = ("unknown", "unavailable")
 
 
 def _fusion(defaut: dict, valeur: dict | None) -> dict:
@@ -152,6 +164,7 @@ class Moteur:
         self._ecoutes: list[CALLBACK_TYPE] = []  # garde-fou des volets et suivi de l'alarme
         self._demarrage: CALLBACK_TYPE | None = None
         self._horloge: CALLBACK_TYPE | None = None
+        self._actions: CALLBACK_TYPE | None = None  # boutons des notifications de l'application mobile
         self._garde_compteur: dict[str, list[float]] = {}
         self._analyse: tuple[float, list[dict]] | None = None
         self._taches: set[asyncio.Task] = set()
@@ -173,6 +186,7 @@ class Moteur:
     async def _apres_demarrage(self, _hass: HomeAssistant | None = None) -> None:
         self._demarrage = None
         self._horloge = async_track_time_interval(self.hass, self._tic, timedelta(minutes=10))
+        self._actions = self.hass.bus.async_listen("mobile_app_notification_action", self._action_notification)
         await self._rattraper()
         self._planifier()
         self._abonner()
@@ -180,10 +194,10 @@ class Moteur:
     async def async_arreter(self) -> None:
         self._annuler_minuteries()
         self._arreter_garde()
-        for annuler in (self._demarrage, self._horloge):
+        for annuler in (self._demarrage, self._horloge, self._actions):
             if annuler:
                 annuler()
-        self._demarrage = self._horloge = None
+        self._demarrage = self._horloge = self._actions = None
         for tache in list(self._taches):
             tache.cancel()
         await self.store.async_save(self._a_sauver())
@@ -207,9 +221,11 @@ class Moteur:
 
     @callback
     def _tic(self, _now: datetime) -> None:
-        """Jours restants et prochaine reprise évoluent avec le temps."""
+        """Jours restants et prochaine reprise évoluent avec le temps ; une attente vérifie aussi la présence."""
         if self.statut != ST_INACTIF:
             self.signaler()
+        if self.en_conges and self.session.get("attente") and self.quelquun_present():
+            self._lancer(self._revenir("arrivee", None), "arrivee")
 
     @callback
     def signaler(self) -> None:
@@ -312,6 +328,7 @@ class Moteur:
         self._verifier_dates(retour, self.depart if self.statut == ST_PROGRAMME else None)
         ancien = self.session.get("retour")
         self.session["retour"] = _iso(retour)
+        self.session["attente"] = None
         if self.en_conges:
             async with self._verrou:
                 ctx = self._contexte(getattr(utilisateur, "id", None))
@@ -596,8 +613,8 @@ class Moteur:
                 quand = _date(reprise["quand"])
                 if quand and quand > maintenant:
                     self._a(quand, lambda i=reprise["id"]: self._reprendre(i))
-            if self.retour:
-                self._a(max(self.retour, maintenant + timedelta(seconds=1)), lambda: self._revenir("date", None))
+            if self.retour and not self.session.get("attente"):
+                self._a(max(self.retour, maintenant + timedelta(seconds=1)), self._retour_date)
 
     async def _depart_programme(self) -> None:
         if self.statut != ST_PROGRAMME:
@@ -616,7 +633,7 @@ class Moteur:
         if not self.en_conges:
             return
         if self.retour and self.retour <= maintenant:
-            await self._revenir("date", None)
+            await self._retour_date()
             return
         for reprise in self.reprises_prevues():
             quand = _date(reprise["quand"])
@@ -651,6 +668,9 @@ class Moteur:
         alarme = self.reglages["liaisons"]["alarme"].get("entity_id") or L.alarme_protocole(self.hass)
         if alarme:
             self._ecoutes.append(async_track_state_change_event(self.hass, [alarme], self._alarme_change))
+        personnes = self.personnes_suivies()
+        if personnes:
+            self._ecoutes.append(async_track_state_change_event(self.hass, personnes, self._personne_change))
 
     @callback
     def _volet_change(self, event: Event[EventStateChangedData]) -> None:
@@ -720,6 +740,84 @@ class Moteur:
             self._sauver()
             self.signaler()
 
+    # ------------------------------------------------------------------ présence
+
+    def personnes_suivies(self) -> list[str]:
+        return [p for p in self.reglages["presence"].get("personnes") or [] if p.startswith("person.")]
+
+    def quelquun_present(self) -> bool:
+        return any((e := self.hass.states.get(p)) is not None and e.state == "home" for p in self.personnes_suivies())
+
+    def _faut_attendre(self) -> bool:
+        """Date de retour atteinte : attendre une arrivée ? Jamais si aucune personne suivie n'a d'état connu."""
+        if self.reglages["presence"].get("personne_absente") != "attendre":
+            return False
+        etats = [self.hass.states.get(p) for p in self.personnes_suivies()]
+        connus = [e for e in etats if e is not None and e.state not in ETATS_INCONNUS]
+        return bool(connus) and not any(e.state == "home" for e in connus)
+
+    async def _retour_date(self) -> None:
+        """Date de retour atteinte : retour, ou attente si personne n'est à la maison (selon les réglages)."""
+        if not self.en_conges:
+            return
+        if not self._faut_attendre():
+            await self._revenir("date", None)
+            return
+        if self.session.get("attente"):
+            return
+        self.session["attente"] = dt_util.now().isoformat()
+        self._noter(J_ATTENTE)
+        self._sauver(True)
+        self.signaler()
+        fr = self.langue == "fr"
+        await self._envoyer(
+            NOM_TITRE,
+            "Date de retour atteinte, mais personne n'est à la maison. Elle reste en pause et repart dès votre arrivée."
+            if fr else "Return date reached, but nobody is home. The house stays paused and restarts as soon as you arrive.",
+            [(ACTION_RENTRE, "Revenir maintenant" if fr else "Return now")],
+        )
+
+    @callback
+    def _personne_change(self, event: Event[EventStateChangedData]) -> None:
+        ancien, nouveau = event.data["old_state"], event.data["new_state"]
+        if not self.en_conges or nouveau is None or nouveau.state != "home" or (ancien is not None and ancien.state == "home"):
+            return
+        if self.session.get("attente"):
+            self._noter(J_ARRIVEE, nouveau.name)
+            self._lancer(self._revenir("arrivee", None), "arrivee")
+            return
+        mode = self.reglages["presence"].get("arrivee")
+        if mode == "rien":
+            return
+        maintenant = dt_util.now()
+        debut = _date(self.session.get("debut"))
+        if mode == "auto" and not (debut and maintenant - debut < DEPART_RECENT):
+            self._noter(J_ARRIVEE, nouveau.name)
+            self._lancer(self._revenir("arrivee", None), "arrivee")
+            return
+        derniere = _date(self.session.get("arrivee_demandee"))
+        if derniere and maintenant - derniere < DEMANDE_PAUSE:
+            return
+        self.session["arrivee_demandee"] = maintenant.isoformat()
+        self._noter(J_ARRIVEE, nouveau.name)
+        self._sauver()
+        self._lancer(self._demander_retour(nouveau.name), "arrivee")
+
+    async def _demander_retour(self, nom: str) -> None:
+        fr = self.langue == "fr"
+        retour = dt_util.as_local(self.retour).strftime("%d/%m %H:%M") if self.retour else "?"
+        await self._envoyer(
+            NOM_TITRE,
+            f"{nom} est arrivé à la maison. La maison est en pause jusqu'au {retour}. Êtes-vous rentrés ?"
+            if fr else f"{nom} got home. The house is paused until {retour}. Are you back?",
+            [(ACTION_RENTRE, "Je suis rentré" if fr else "I'm back"), (ACTION_PAS_ENCORE, "Pas encore" if fr else "Not yet")],
+        )
+
+    @callback
+    def _action_notification(self, event: Event) -> None:
+        if event.data.get("action") == ACTION_RENTRE and self.en_conges:
+            self._lancer(self._revenir("notification", event.context.user_id), "arrivee")
+
     # ------------------------------------------------------------------ notifications et résumé
 
     async def async_notifier(self, message: str, titre: str | None, urgent: bool) -> bool:
@@ -734,7 +832,8 @@ class Moteur:
         await self._envoyer(titre or NOM_TITRE, message)
         return False
 
-    async def _envoyer(self, titre: str, message: str) -> None:
+    async def _envoyer(self, titre: str, message: str, actions: list[tuple[str, str]] | None = None) -> None:
+        """Envoie aux destinataires choisis ; les boutons ne vont qu'à l'application mobile (notify.mobile_app_*)."""
         for cible in self.reglages["notifications"].get("cibles") or []:
             try:
                 if cible == "persistent_notification":
@@ -746,7 +845,10 @@ class Moteur:
                 elif cible.startswith("notify."):
                     nom = cible.split(".", 1)[1]
                     if self.hass.services.has_service("notify", nom):
-                        await self.hass.services.async_call("notify", nom, {"title": titre, "message": message}, blocking=True)
+                        donnees: dict[str, Any] = {"title": titre, "message": message}
+                        if actions and nom.startswith("mobile_app_"):
+                            donnees["data"] = {"tag": f"{DOMAIN}_presence", "actions": [{"action": a, "title": t} for a, t in actions]}
+                        await self.hass.services.async_call("notify", nom, donnees, blocking=True)
                     elif self.hass.states.get(cible):
                         await self.hass.services.async_call(
                             "notify", "send_message", {"entity_id": cible, "title": titre, "message": message}, blocking=True

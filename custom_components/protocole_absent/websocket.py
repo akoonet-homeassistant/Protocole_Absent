@@ -18,7 +18,7 @@ from homeassistant.util import dt as dt_util
 
 from . import elements as E
 from . import liaisons as L
-from .const import ACTIONS_PAR_DOMAINE, CATEGORIES, DOMAIN, ELEMENTS_MAX, VERSION
+from .const import ACTIONS_PAR_DOMAINE, CATEGORIES, DOMAIN, ELEMENTS_MAX, PRESENCE_ABSENTE, PRESENCE_ARRIVEE, VERSION
 from .moteur import AbsenceInvalide, Moteur
 
 RE_HEURE = r"^([01]\d|2[0-3]):[0-5]\d$"
@@ -54,6 +54,13 @@ SCHEMA_REGLAGES = vol.Schema(
             {vol.Optional("heure"): vol.All(str, vol.Match(RE_HEURE)), vol.Optional("resume"): bool}
         ),
         vol.Optional("encart_liaisons"): bool,
+        vol.Optional("presence"): vol.Schema(
+            {
+                vol.Optional("personnes"): vol.All([vol.All(str, vol.Match(r"^person\.[a-z0-9_]+$"))], vol.Length(max=20)),
+                vol.Optional("arrivee"): vol.In(PRESENCE_ARRIVEE),
+                vol.Optional("personne_absente"): vol.In(PRESENCE_ABSENTE),
+            }
+        ),
         vol.Optional("notifications"): vol.Schema(
             {
                 vol.Optional("cibles"): vol.All(
@@ -134,6 +141,7 @@ def _session_publique(moteur: Moteur) -> dict:
         "erreurs": s["erreurs"][:20],
         "volets_refermes": s["volets_refermes"][:20],
         "alarme": s["alarme"][:20],
+        "attente": s.get("attente"),
         "messages": s["messages"][-20:],
         "n_messages": len(s["messages"]),
         "faites": sorted(
