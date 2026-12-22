@@ -69,7 +69,7 @@ Chaque note de version indique **Redémarrage nécessaire : oui / non**.
 
 1. Ouvrez le panneau **Protocole Absent** dans la barre latérale.
 2. Touchez **Commencer** : l'onglet **Maison** s'ouvre avec ce que l'analyse a trouvé. Touchez **Tout ajouter**, ou ajoutez et ignorez appareil par appareil.
-3. Touchez un élément pour choisir ce qu'il fait au départ et quand il repart (au retour, quelques heures avant, la veille, à une date fixe, ou jamais).
+3. Touchez un élément pour choisir ce qu'il fait **au départ** (l'action, ou ne pas y toucher) et **au retour** : le remettre comme avant, et quand (à votre arrivée, quelques heures avant, la veille, à une date fixe), ou le laisser tel quel.
 4. Onglet **Réglages** : alarme à armer, mode de Lights Simulator, scénario de volets_intelligents, garde-fou des volets, notifications. S'il manque une intégration liée, l'encart **Pour aller plus loin** propose de l'**installer** avec HACS / Marketplace ou de la **configurer**.
 5. Le jour du départ, onglet **Absence** (ou la carte) : choisissez quand vous rentrez (3 jours, 1 semaine, 2 semaines ou une autre date), vérifiez la frise du séjour, puis **Partir**. Le bouton demande une confirmation.
 
@@ -226,7 +226,7 @@ Each release note says **Restart needed: yes / no**.
 
 1. Open the **Protocole Absent** panel in the sidebar.
 2. Tap **Get started**: the **Home** tab opens with what the analysis found. Tap **Add all**, or add and ignore device by device.
-3. Tap an item to choose what it does on departure and when it restarts (on return, a few hours before, the day before, at a fixed date, or never).
+3. Tap an item to choose what it does **on departure** (the action, or leave it as is) and **on return**: restore it as before, and when (when you arrive, a few hours before, the day before, at a fixed date), or leave it as it is.
 4. **Settings** tab: alarm to arm, Lights Simulator mode, volets_intelligents scenario, shutter guard, notifications. If a linked integration is missing, the **Go further** box offers to **install** it with HACS / Marketplace or to **configure** it.
 5. On departure day, **Away** tab (or the card): choose when you come back (3 days, 1 week, 2 weeks or another date), check the stay timeline, then **Leave**. The button asks for confirmation.
 

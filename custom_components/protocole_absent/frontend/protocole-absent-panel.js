@@ -379,19 +379,26 @@ class ProtocoleAbsentPanel extends HTMLElement {
         };
         corps += bloc("depart", this.t("perso_depart")) + bloc("reprise", this.t("perso_reprise"));
       }
-      // Il repart
+      // Au retour : remettre comme avant (et quand) ou laisser tel quel
       const restaurable = b.action === "personnalisee" || (domaine && !NON_RESTAURABLES.has(domaine));
       if (restaurable && b.actif !== false) {
         const r = b.reprise || { mode: "retour" };
-        const modes = [["retour", this.t("au_retour")], ["heures_avant", this.t("h_avant", { h: r.heures || 4 })], ["veille", this.t("la_veille")], ["fixe", this.t("date_fixe_court")], ["aucune", this.t("reste_coupe")]];
-        corps += `<div class="titre-bloc">${esc(this.t("il_repart"))}</div><div class="segments">${modes.map(([m, l]) => `<button data-a="rep" data-v="${esc(m)}" class="${r.mode === m ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
-        if (r.mode === "heures_avant") corps += `<div class="pas"><span>${esc(this.t("heures"))}</span><button class="icone-btn" data-a="heures" data-v="-1" aria-label="-"><ha-icon icon="mdi:minus"></ha-icon></button>
-          <b>${esc(r.heures || 4)} h</b><button class="icone-btn" data-a="heures" data-v="1" aria-label="+"><ha-icon icon="mdi:plus"></ha-icon></button></div>`;
-        if (r.mode === "veille") corps += `<label class="champ court">${esc(this.t("heure"))}<input type="time" data-e="reprise.heure" value="${esc(r.heure || "06:30")}"></label>`;
-        if (r.mode === "fixe") {
-          const c = versChamps(r.date);
-          corps += `<div class="deux"><label class="champ">${esc(this.t("date"))}<input type="date" data-e="reprise.fdate" value="${esc(c.date)}"></label>
-            <label class="champ">${esc(this.t("heure"))}<input type="time" data-e="reprise.fheure" value="${esc(c.heure || "08:00")}"></label></div>`;
+        const remettre = r.mode !== "aucune";
+        const laisser = { eteindre: "laisser_eteint", fermer: "laisser_ferme", pause: "laisser_pause", hors_gel: "laisser_hg" }[b.action] || "ne_pas_remettre";
+        corps += `<div class="titre-bloc">${esc(this.t("au_retour"))}</div><div class="segments">
+          <button data-a="remettre" data-v="1" class="${remettre ? "on" : ""}">${esc(this.t("remettre"))}</button>
+          <button data-a="remettre" data-v="" class="${remettre ? "" : "on"}">${esc(this.t(laisser))}</button></div>`;
+        if (remettre) {
+          const modes = [["retour", this.t("a_larrivee")], ["heures_avant", this.t("h_avant", { h: r.heures || 4 })], ["veille", this.t("la_veille")], ["fixe", this.t("date_fixe_court")]];
+          corps += `<div class="sous-bloc">${esc(this.t("quand"))}</div><div class="segments">${modes.map(([m, l]) => `<button data-a="rep" data-v="${esc(m)}" class="${r.mode === m ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
+          if (r.mode === "heures_avant") corps += `<div class="pas"><span>${esc(this.t("heures_avant_arrivee"))}</span><button class="icone-btn" data-a="heures" data-v="-1" aria-label="-"><ha-icon icon="mdi:minus"></ha-icon></button>
+            <b>${esc(r.heures || 4)} h</b><button class="icone-btn" data-a="heures" data-v="1" aria-label="+"><ha-icon icon="mdi:plus"></ha-icon></button></div>`;
+          if (r.mode === "veille") corps += `<label class="champ court">${esc(this.t("heure"))}<input type="time" data-e="reprise.heure" value="${esc(r.heure || "06:30")}"></label>`;
+          if (r.mode === "fixe") {
+            const c = versChamps(r.date);
+            corps += `<div class="deux"><label class="champ">${esc(this.t("date"))}<input type="date" data-e="reprise.fdate" value="${esc(c.date)}"></label>
+              <label class="champ">${esc(this.t("heure"))}<input type="time" data-e="reprise.fheure" value="${esc(c.heure || "08:00")}"></label></div>`;
+          }
         }
       }
       // Plus d'options
@@ -532,7 +539,11 @@ class ProtocoleAbsentPanel extends HTMLElement {
       f.parametres = { ...(f.parametres || {}), temperature: Math.min(30, Math.max(5, t)) };
       this._dessiner();
     } else if (a === "param") { f.parametres = { ...(f.parametres || {}), [b.dataset.c]: b.dataset.v }; this._dessiner(); }
-    else if (a === "rep") {
+    else if (a === "remettre") {
+      if (!b.dataset.v) f.reprise = { mode: "aucune" };
+      else if (f.reprise?.mode === "aucune" || !f.reprise) f.reprise = { mode: "retour" };
+      this._dessiner();
+    } else if (a === "rep") {
       const m = b.dataset.v;
       f.reprise = { mode: m };
       if (m === "heures_avant") f.reprise.heures = 4;
@@ -696,6 +707,7 @@ const STYLE = `
   textarea { padding: 10px 12px; resize: vertical; } textarea.code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
   .deux { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .titre-bloc { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--pa-gris); margin-top: 6px; }
+  .sous-bloc { font-size: 13px; color: var(--pa-gris); margin-top: -2px; }
   .segments { display: flex; flex-wrap: wrap; gap: 8px; }
   .segments button { min-height: 42px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--pa-trait); background: var(--pa-carte); color: var(--pa-texte);
     font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
