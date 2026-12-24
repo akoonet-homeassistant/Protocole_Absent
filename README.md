@@ -18,6 +18,7 @@ Il fait partie de la même famille que [Protocole Alarme](https://github.com/ako
 
 ## Sommaire
 
+- [Avertissement](#️-avertissement)
 - [Fonctionnalités](#fonctionnalités)
 - [Installation](#installation)
 - [Premiers pas](#premiers-pas)
@@ -26,6 +27,13 @@ Il fait partie de la même famille que [Protocole Alarme](https://github.com/ako
 - [Entités](#entités)
 - [Actions (services)](#actions-services)
 - [Sécurité et limites](#sécurité-et-limites)
+
+## ⚠️ Avertissement
+
+- **Utilisation à vos risques et périls.** Ce projet est fourni « tel quel », sans aucune garantie. Il peut couper des prises, le chauffage et l'eau chaude, fermer les volets et armer l'alarme en votre absence. Vérifiez la liste des éléments coupés (congélateur, box, serveur…) et faites un essai complet avant un vrai départ.
+- **Responsabilité.** L'auteur dégage toute responsabilité en cas de bug, de panne, de perte de données ou de tout autre dommage lié à son utilisation.
+- **Projet indépendant.** L'auteur n'est pas affilié à Home Assistant. Ce projet n'est ni approuvé ni soutenu par ses développeurs.
+- **Compatibilité.** Une mise à jour de Home Assistant peut empêcher le projet de fonctionner. Consultez les notes de version avant de mettre à jour.
 
 ## Fonctionnalités
 
@@ -197,6 +205,13 @@ Protocole Absent **puts your home on pause while you are away** and **wakes it u
 On departure it turns off lights, cuts plugs, sets heating to frost protection, turns off hot water, pauses the automations that would turn everything back on, closes shutters, arms the alarm and starts presence simulation. Before your return it restarts what needs it (heating, water heater…) at the chosen time. On return it restores everything and sends you a summary of the stay.
 
 It belongs to the same family as [Protocole Alarme](https://github.com/akoonet-homeassistant/protocole_alarme), [Lights Simulator](https://github.com/akoonet-homeassistant/lights_simulator) and [volets_intelligents](https://github.com/akoonet-homeassistant/volets_intelligents), and also works without them.
+
+## ⚠️ Disclaimer
+
+- **Use at your own risk.** This project is provided "as is", without any warranty. It can switch off sockets, heating and hot water, close shutters and arm the alarm while you are away. Check the list of items it switches off (freezer, router, server…) and do a full trial run before a real departure.
+- **Liability.** The author accepts no liability for any bug, failure, data loss or other damage related to its use.
+- **Independent project.** The author is not affiliated with Home Assistant. This project is neither endorsed nor supported by its developers.
+- **Compatibility.** An update of Home Assistant may stop the project from working. Read the release notes before updating.
 
 ## Features
 
