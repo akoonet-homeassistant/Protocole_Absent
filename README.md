@@ -358,4 +358,4 @@ state: "off"
 
 ## Licence
 
-MIT — © akoonet-homeassistant
+MIT — © Jérôme Roseau
